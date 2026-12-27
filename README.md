@@ -13,4 +13,5 @@ Gerätemaße nach den FCI-Geräterichtlinien vom 1. Juli 2023 (bei Spannen ein W
 
 **Fremde Bestandteile** (jeweils mit Lizenz im Ordner `vendor`): XR Engine © 2026 Niantic Spatial, Inc.
 (XR Engine License Agreement, https://github.com/8thwall/engine/blob/main/LICENSE, nur unverändert und nicht
-gegen Bezahlung nutzbar), three.js (MIT), PDF.js (Apache 2.0).
+gegen Bezahlung nutzbar), three.js (MIT), PDF.js (Apache 2.0),
+Schrift Barlow (SIL Open Font License).

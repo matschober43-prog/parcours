@@ -5,12 +5,13 @@
 <title>Parcours auf den Platz</title>
 <meta name="description" content="Agility-Parcoursplan hochladen, an den eigenen Platz anpassen und mit dem Handy in AR aufbauen.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#10402a">
+<meta name="theme-color" content="#0d1117">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Parcours">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
+<link rel="preload" href="vendor/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,6 +22,7 @@
 </header>
 
 <main id="v-start">
+  <img id="hero" src="hero.webp" width="1200" height="640" alt="">
   <h1>Vom Plan auf den Platz</h1>
   <p>Lade einen Parcoursplan hoch, passe ihn an deinen Platz an und sieh in der Kamera, wo jedes Gerät steht.</p>
   <label class="btn big" for="file">Plan hochladen</label>
@@ -30,7 +32,7 @@
   <section id="saved" hidden><h2>Gespeicherte Pläne</h2><ul id="list"></ul></section>
   <details><summary>Über diese Seite</summary>
     <p>Kostenloses Hobbyprojekt. Aufbauhilfe fürs Training, vor Turnieren bitte nachmessen.</p>
-    <p>AR auf dem iPhone: XR Engine, © 2026 Niantic Spatial, Inc. Alle Rechte vorbehalten. Genutzt unter dem <a href="vendor/xr/LICENSE">XR Engine License Agreement</a>, bereitgestellt ohne jede Gewährleistung (Abschnitt 4). Keine Verbindung zu oder Unterstützung durch Niantic Spatial. Außerdem: <a href="vendor/three-LICENSE.txt">three.js</a> (MIT), <a href="vendor/pdf/LICENSE">PDF.js</a> (Apache 2.0).</p>
+    <p>AR auf dem iPhone: XR Engine, © 2026 Niantic Spatial, Inc. Alle Rechte vorbehalten. Genutzt unter dem <a href="vendor/xr/LICENSE">XR Engine License Agreement</a>, bereitgestellt ohne jede Gewährleistung (Abschnitt 4). Keine Verbindung zu oder Unterstützung durch Niantic Spatial. Außerdem: <a href="vendor/three-LICENSE.txt">three.js</a> (MIT), <a href="vendor/pdf/LICENSE">PDF.js</a> (Apache 2.0), Schrift <a href="vendor/fonts/LICENSE.txt">Barlow</a> (SIL Open Font License).</p>
   </details>
 </main>
 

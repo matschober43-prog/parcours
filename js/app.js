@@ -96,8 +96,8 @@
   /* ---------- Ecken setzen ---------- */
   function drawFrame() {
     const s = $('frameSvg'), w = src.data.width, h = src.data.height, r = w / 32; s.setAttribute('viewBox', `${-r} ${-r} ${w + 2 * r} ${h + 2 * r}`);
-    const poly = el('polygon', { points: quad.join(' '), fill: '#f26a0022', stroke: '#f26a00', 'stroke-width': w / 260 });
-    s.replaceChildren(el('image', { href: src.url, width: w, height: h }), poly, ...quad.map((q, i) => { const c = el('circle', { cx: q[0], cy: q[1], r, fill: '#f26a0055', stroke: '#f26a00', 'stroke-width': w / 260 }); c.onpointerdown = e => { s.setPointerCapture(e.pointerId); s.onpointermove = m => { const p = at(s, m); quad[i] = [Math.min(w, Math.max(0, p[0])), Math.min(h, Math.max(0, p[1]))]; c.setAttribute('cx', quad[i][0]); c.setAttribute('cy', quad[i][1]); poly.setAttribute('points', quad.join(' ')); }; s.onpointerup = s.onpointercancel = () => { s.onpointermove = null; }; }; return c; }));
+    const poly = el('polygon', { points: quad.join(' '), fill: '#0077ff1c', stroke: '#0077ff', 'stroke-width': w / 260 });
+    s.replaceChildren(el('image', { href: src.url, width: w, height: h }), poly, ...quad.map((q, i) => { const c = el('circle', { cx: q[0], cy: q[1], r, fill: '#0077ff44', stroke: '#0077ff', 'stroke-width': w / 260 }); c.onpointerdown = e => { s.setPointerCapture(e.pointerId); s.onpointermove = m => { const p = at(s, m); quad[i] = [Math.min(w, Math.max(0, p[0])), Math.min(h, Math.max(0, p[1]))]; c.setAttribute('cx', quad[i][0]); c.setAttribute('cy', quad[i][1]); poly.setAttribute('points', quad.join(' ')); }; s.onpointerup = s.onpointercancel = () => { s.onpointermove = null; }; }; return c; }));
   }
   $('frameGo').onclick = async () => {
     if (!$('fw').value && !$('fh').value) {
@@ -111,7 +111,7 @@
 
   /* ---------- Gerätesymbole ---------- */
   function symbol(o, on, k = 1) {   // k: Vergrößerung der Schrift
-    const { L, W } = Models.size(o), col = on ? '#1769ff' : o.check ? '#c98a00' : '#d23c00', g = el('g', { transform: `translate(${o.x} ${o.y}) rotate(${o.rot / deg})` });
+    const { L, W } = Models.size(o), col = on ? '#e0106a' : o.check ? '#a86400' : '#0068d6', g = el('g', { transform: `translate(${o.x} ${o.y}) rotate(${o.rot / deg})` });
     const st = { fill: 'none', stroke: col, 'stroke-width': .16, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }; let s0 = [-L / 2, 0];
     if (o.type === 'tunnel') { const l = Models.line(o); s0 = l[0]; g.append(el('polyline', { points: l.join(' '), ...st, 'stroke-width': .7, 'stroke-opacity': .45, 'stroke-linecap': 'butt' }), el('polyline', { points: l.join(' '), ...st })); }
     else { g.append(el('rect', { x: -L / 2, y: -W / 2, width: L, height: W, ...st, fill: col, 'fill-opacity': .25 })); if (o.type === 'slalom') for (let i = 0; i < 12; i++) g.append(el('circle', { cx: -3.3 + i * .6, cy: 0, r: .13, fill: col })); }
@@ -127,10 +127,10 @@
     const s = $('planSvg'), pad = 1.2; vb = vb || [-pad, -pad, C.w + 2 * pad, C.h + 2 * pad]; s.setAttribute('viewBox', vb.join(' '));
     const k = Math.max(.45, Math.min(1, vb[2] / 40)), kids = [el('rect', { width: C.w, height: C.h, fill: '#fff' })];
     if (C.img) kids.push(el('image', { href: C.img, width: C.w, height: C.h, preserveAspectRatio: 'none', opacity: .75 }));
-    else for (let i = 0; i <= Math.max(C.w, C.h); i += 5) { if (i <= C.w) kids.push(el('path', { d: `M${i} 0V${C.h}`, stroke: '#ccd8d0', 'stroke-width': .05 })); if (i <= C.h) kids.push(el('path', { d: `M0 ${i}H${C.w}`, stroke: '#ccd8d0', 'stroke-width': .05 })); }
+    else for (let i = 0; i <= Math.max(C.w, C.h); i += 5) { if (i <= C.w) kids.push(el('path', { d: `M${i} 0V${C.h}`, stroke: '#d3dbe4', 'stroke-width': .05 })); if (i <= C.h) kids.push(el('path', { d: `M0 ${i}H${C.w}`, stroke: '#d3dbe4', 'stroke-width': .05 })); }
     C.obs.forEach((o, i) => { const g = symbol(o, i === sel, k); g.dataset.i = i; kids.push(g); });
     const o = C.obs[sel];
-    if (o && o.type === 'tunnel') { const l = Models.line(o), c = Math.cos(o.rot), n = Math.sin(o.rot); [0, 3, 6].forEach(j => kids.push(Object.assign(el('circle', { cx: o.x + l[j][0] * c - l[j][1] * n, cy: o.y + l[j][0] * n + l[j][1] * c, r: .8 * k, fill: '#fff', stroke: '#1769ff', 'stroke-width': .2 }), { _h: j }))); }
+    if (o && o.type === 'tunnel') { const l = Models.line(o), c = Math.cos(o.rot), n = Math.sin(o.rot); [0, 3, 6].forEach(j => kids.push(Object.assign(el('circle', { cx: o.x + l[j][0] * c - l[j][1] * n, cy: o.y + l[j][0] * n + l[j][1] * c, r: .8 * k, fill: '#fff', stroke: '#e0106a', 'stroke-width': .2 }), { _h: j }))); }
     s.replaceChildren(...kids); panel();
   }
   const pts = new Map(); let act = null;
@@ -200,10 +200,10 @@
 
   function drawField() {
     const p = C.place, s = $('fieldSvg'), items = onField(); s.setAttribute('viewBox', `-2.5 -1.5 ${p.W + 5} ${p.H + 4.5}`);
-    const kids = [el('rect', { width: p.W, height: p.H, fill: '#cfe8c8', stroke: '#10402a', 'stroke-width': .2 })];
-    for (let i = 5; i < Math.max(p.W, p.H); i += 5) { if (i < p.W) kids.push(el('path', { d: `M${i} 0V${p.H}`, stroke: '#fff', 'stroke-width': .08 })); if (i < p.H) kids.push(el('path', { d: `M0 ${p.H - i}H${p.W}`, stroke: '#fff', 'stroke-width': .08 })); }
+    const kids = [el('rect', { width: p.W, height: p.H, fill: '#eef3f9', stroke: '#38d6ff', 'stroke-width': .2 })];
+    for (let i = 5; i < Math.max(p.W, p.H); i += 5) { if (i < p.W) kids.push(el('path', { d: `M${i} 0V${p.H}`, stroke: '#c9d4e0', 'stroke-width': .08 })); if (i < p.H) kids.push(el('path', { d: `M0 ${p.H - i}H${p.W}`, stroke: '#c9d4e0', 'stroke-width': .08 })); }
     const out = [], tight = []; for (const o of items) { const off = l => l.some(c => c[0] < 0 || c[1] < 0 || c[0] > p.W || c[1] > p.H), bad = off(corners(o)), near = !bad && p.fence !== false && off(zone(o, 2)); if (bad || near) (bad ? out : tight).push(o.nums.join('/') || TYPES[o.type].name); kids.push(symbol({ ...o, check: bad || near }, false, Math.max(.6, Math.min(1, p.W / 45)))); }
-    kids.push(Object.assign(el('text', { x: p.W / 2, y: p.H + 2.3, 'font-size': 1.3, 'text-anchor': 'middle', fill: '#10402a' }), { textContent: 'vorn, hier stehst du' })); s.replaceChildren(...kids);
+    kids.push(Object.assign(el('text', { x: p.W / 2, y: p.H + 2.3, 'font-size': 1.3, 'text-anchor': 'middle', fill: '#a3b1c2' }), { textContent: 'vorn, hier stehst du' })); s.replaceChildren(...kids);
     const m = $('fieldMsg'); m.className = out.length || tight.length ? 'warn' : ''; m.textContent = out.length || tight.length ? [out.length && `Ragt über den Platz hinaus: ${out.join(', ')}`, tight.length && `Zu nah am Zaun: ${tight.join(', ')} (Sprünge brauchen etwa 2 m Landeplatz, Steg, A-Wand und Wippe 1 m)`].filter(Boolean).join('. ') : `Alles passt auf ${de(p.W)} × ${de(p.H)} m.`;
     if (document.activeElement !== $('pw')) $('pw').value = p.W; if (document.activeElement !== $('ph')) $('ph').value = p.H;
     $('fence').checked = p.fence !== false; $('s').value = p.s * 100; $('sOut').textContent = Math.round(p.s * 100) + ' %'; $('r').value = p.r; $('rOut').textContent = p.r + '°';

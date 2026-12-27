@@ -268,8 +268,9 @@
   /* ---------- 3D-Vorschau ohne Kamera ---------- */
   function preview(canvas, items, W, H) {
     const T = THREE, r = new T.WebGLRenderer({ canvas, antialias: true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(45, 1, .1, 300);
-    scene.background = new T.Color('#bfe3ff'); lights(scene);
-    const f = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshLambertMaterial({ color: '#4f9a3d' })); f.rotation.x = -Math.PI / 2; f.position.set(W / 2, -.01, -H / 2); scene.add(f);
+    scene.background = new T.Color('#0d1117'); lights(scene);
+    const f = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshLambertMaterial({ color: '#2b3a4b' })); f.rotation.x = -Math.PI / 2; f.position.set(W / 2, -.01, -H / 2); scene.add(f);
+    const box = frame(W, H); box.children.forEach(q => q.material.color.set('#38d6ff')); scene.add(box);
     const w = world(items, false); scene.add(w.root); w.items.forEach(i => { i.lab.scale.setScalar(1.1); });
     let az = -.35, el = .75, dist = Math.max(W, H) * 1.15, live = true; const c = new T.Vector3(W / 2, 0, -H / 2);
     const draw = () => { if (!live) return; const a = canvas.clientWidth, b = canvas.clientHeight; if (!a) return; r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(a, b, false); cam.aspect = a / b; cam.fov = Math.min(80, 2 * Math.atan(Math.tan(22.5 * Math.PI / 180) * Math.max(1, 1.25 * b / a)) * 180 / Math.PI); cam.updateProjectionMatrix(); cam.position.set(c.x + Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, c.z + Math.cos(az) * Math.cos(el) * dist); cam.lookAt(c); r.render(scene, cam); };
