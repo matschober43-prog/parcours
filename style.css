@@ -17,6 +17,7 @@ p{margin:8px 0}.hint{font-size:15px;color:var(--mut)}a{color:var(--acc)}li{margi
 button,.btn{font:inherit;font-weight:600;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--key);color:var(--ink);cursor:pointer;touch-action:manipulation}
 .btn{background:var(--acc);border-color:var(--acc);color:var(--on)}button:active,.btn:active{filter:brightness(.88)}.big{display:block;width:100%;text-align:center;font:700 24px/1.2 var(--head);border-radius:14px;padding:14px;margin:16px 0 8px}
 button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#sports{display:flex;gap:4px;padding:4px;margin:16px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:14px}#sports button{flex:1;border-color:transparent;background:none;color:var(--mut);font:600 20px/1.1 var(--head)}#sports button[aria-pressed=true]{background:var(--key);border-color:var(--acc);color:var(--ink)}
 #file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+*{outline:3px solid #fff}
 input,select{font:inherit;font-size:17px;min-height:44px;width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--key);color:var(--ink)}
 input[type=range]{padding:0;border:0;accent-color:var(--acc)}label{font-size:15px;font-weight:600;display:block}output{font-weight:700;color:var(--acc)}

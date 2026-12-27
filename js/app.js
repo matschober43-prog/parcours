@@ -17,6 +17,10 @@
 
   /* ---------- Speichern ---------- */
   const KEY = 'parcours-v1';
+  // Sportart: gilt für neue Pläne und die Liste auf der Startseite; jeder Plan merkt sich seine eigene
+  let sport = localStorage.getItem('parcours-sport') === 'rally' ? 'rally' : 'agility';
+  const pick = s => { sport = s; localStorage.setItem('parcours-sport', s); for (const b of $('sports').children) b.setAttribute('aria-pressed', b.dataset.s === s); list(); };
+  $('sports').onclick = e => { if (e.target.dataset.s) pick(e.target.dataset.s); };
   const all = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
   function save() {
     if (!C) return; const l = all().filter(c => c.id !== C.id); l.unshift(C);
@@ -27,13 +31,13 @@
   $('undo').onclick = () => { const u = undo.pop(); if (u) Object.assign(C, JSON.parse(u)); sel = -1; $('undo').hidden = !undo.length; save(); render(); };
 
   function list() {
-    const l = all(); $('saved').hidden = !l.length;
+    const l = all().filter(c => (c.sport || 'agility') === sport); $('saved').hidden = !l.length;
     $('list').replaceChildren(...l.map(c => { const li = document.createElement('li'); let sure = false; const d = btn('Löschen', () => { if (!sure) { sure = true; d.textContent = 'Wirklich?'; return; } localStorage.setItem(KEY, JSON.stringify(all().filter(x => x.id !== c.id))); list(); }, 'del'); li.append(btn(c.name, () => open(c)), d); return li; }));
   }
   function open(c) { C = c; undo = []; sel = -1; vb = null; $('undo').hidden = true; $('title').value = c.name; go('plan'); }
   function create(o) {
     const w = o.w, h = o.h;
-    open({ id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
+    open({ sport, id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
   }
   $('title').onchange = e => { C.name = e.target.value.trim() || 'Plan'; e.target.value = C.name; save(); };
 
@@ -234,5 +238,5 @@
   };
   window.App = { toast, state: () => C, placed };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  go('start');
+  go('start'); pick(sport);
 })();
