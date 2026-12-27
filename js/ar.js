@@ -11,8 +11,8 @@
     const T = THREE, root = new T.Group(), items = [];
     course.forEach(o => {
       const g = new T.Group(); g.position.set(o.x, 0, -o.y); g.rotation.y = o.rot;
-      const solid = Models.build(o), foot = Models.footprint(o, '#00e5ff'), lab = Models.label(o.nums.join('/') || '•');
-      lab.position.set(o.type === 'tunnel' ? Models.line(o)[0][0] : Models.TYPES[o.type].long ? -Models.size(o).L / 2 : 0, o.type === 'wand' ? 2.1 : 1.75, o.type === 'tunnel' ? Models.line(o)[0][1] : 0);
+      const solid = Models.build(o), foot = Models.footprint(o, '#00e5ff'), lab = o.type === 'schild' ? Rally.label(o) : Models.TYPES[o.type].rally ? new T.Group() : Models.label(o.nums.join('/') || '•');
+      lab.position.set(o.type === 'tunnel' ? Models.line(o)[0][0] : Models.TYPES[o.type].long ? -Models.size(o).L / 2 : 0, o.type === 'wand' ? 2.1 : o.type === 'schild' ? .85 : 1.75, o.type === 'tunnel' ? Models.line(o)[0][1] : 0);
       g.add(solid, foot, lab); root.add(g); items.push({ o, g, solid, foot, lab, done: false });
     });
     root.visible = !live; return { root, items };
@@ -158,7 +158,8 @@
     const now = performance.now(); if (!S || S.step !== 'go' || !S.cam || (!force && now - last < 250)) return; last = now;
     const it = S.items[S.sel]; if (!it) return;
     const p = it.g.getWorldPosition(new THREE.Vector3()), d = Math.hypot(p.x - S.cam.x, p.z - S.cam.z) / S.k, done = S.items.filter(i => i.done).length;
-    let t = `${it.o.nums.join('/') || '•'} ${Models.TYPES[it.o.type].name}, ${d.toFixed(1).replace('.', ',')} m entfernt. ${done} von ${S.items.length} stehen.`;
+    const sg = it.o.type === 'schild' && Rally.get(it.o);
+    let t = `${it.o.nums.join('/') || (sg ? '' : '•')} ${sg ? (sg.set ? `Schild ${sg.short}: ${sg.name}` : sg.name) + (it.o.add ? ` + ${it.o.add}` : '') : Models.TYPES[it.o.type].name}, ${d.toFixed(1).replace('.', ',')} m entfernt. ${done} von ${S.items.length} stehen.`;
     if (S.moved != null) t += ` Letzte Korrektur: ${Math.round(S.moved * 100)} cm.`;
     say(t);
   }

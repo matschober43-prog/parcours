@@ -14,6 +14,9 @@
     steg: { name: 'Steg', L: 10.665, W: .3, long: true },
     wand: { name: 'A-Wand', L: 4.2, W: 1.1, long: true },
     wippe: { name: 'Wippe', L: 3.5, W: .3, long: true },
+    // Rally Obedience, Bau in rally.js
+    schild: { name: 'Schild', L: .3, W: .4, rally: true }, sprung: { name: 'Offene Hürde', L: .6, W: 1.24, rally: true },
+    pylone: { name: 'Pylone', L: .25, W: .25, rally: true }, kegel: { name: 'Große Pylone', L: .4, W: .4, rally: true }, schale: { name: 'Futterschale', L: .26, W: .26, rally: true },
   };
   const line = o => o.line || (o.type === 'tunnel' ? [0, 1, 2, 3, 4, 5, 6].map(i => [(i / 6 - .5) * (o.len || 5), 0]) : null);
   // Umriss am Boden in lokalen Koordinaten
@@ -88,6 +91,7 @@
     return merge(list);
   }
   function build(o) {
+    if (TYPES[o.type].rally) return Rally.build(o);
     const T = window.THREE, g = new T.Group(); mat = mat || new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     g.add(new T.Mesh(o.type === 'tunnel' ? tunnel(o) : cache[o.type] = cache[o.type] || merge(RECIPE[o.type]()), mat)); return g;
   }
@@ -109,6 +113,7 @@
       const c = new T.CatmullRomCurve3(line(o).map(p => new T.Vector3(p[0], .012, p[1])));
       for (const s of [.32, -.32]) { const p = []; for (let i = 0; i <= 40; i++) { const q = c.getPoint(i / 40), t = c.getTangent(i / 40); p.push(new T.Vector3(q.x - t.z * s, .012, q.z + t.x * s)); } g.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(p), 40, .018, 4), m)); }
     } else { for (const s of [1, -1]) { bar(0, s * W / 2, L, .04); bar(s * L / 2, 0, .04, W); } }
+    if (o.type === 'schild') for (const [t, x, z] of Rally.kit(o)) { const k = TYPES[t]; for (const e of [1, -1]) { bar(x, z + e * k.W / 2, k.L, .04); bar(x + e * k.L / 2, z, .04, k.W); } }
     const s = new T.Shape(); s.moveTo(.32, 0); s.lineTo(0, .17); s.lineTo(0, -.17); const a = new T.Mesh(new T.ShapeGeometry(s), m); a.rotation.x = -Math.PI / 2;
     const st = o.type === 'tunnel' ? line(o)[0] : [-L / 2, 0]; a.position.set(st[0] - .6, .014, st[1]); g.add(a);
     return g;
