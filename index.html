@@ -73,6 +73,16 @@
 
 <main id="v-ar" hidden>
   <h2>In AR aufbauen</h2>
+  <section id="apple" hidden>
+    <ol>
+      <li>Tippe auf den Knopf und schwenk das Handy langsam über freien Boden.</li>
+      <li>Geh zur Ecke, an der dein Platz beginnen soll. Schieb den Parcours mit einem Finger, bis die rote Stange dort steht.</li>
+      <li>Dreh ihn mit zwei Fingern, bis die blaue Stange an der anderen Ecke der vorderen Kante steht.</li>
+    </ol>
+    <button id="appleStart" class="btn big" disabled>Wird vorbereitet …</button>
+    <p class="hint">Alles steht in echter Größe, ohne Messen. Achte beim Gehen auf Geräte, Leinen und Hunde vor dir.</p>
+  </section>
+  <details id="own" open><summary>Bisheriges AR mit zwei Messpunkten</summary>
   <ol>
     <li>Such dir zwei feste Punkte am Boden, zum Beispiel Laterne und Pfosten oder zwei Hütchen, und miss den Abstand mit dem Maßband. Am besten 10 m oder mehr: je länger, desto genauer.</li>
     <li>Starte AR und halte das Handy zuerst auf freien Boden, ohne Möbel im Bild. Geh ruhig und schwenk langsam, dann bleibt der Plan stehen.</li>
@@ -82,6 +92,7 @@
   </ol>
   <button id="arStart" class="btn big">AR starten</button>
   <p class="hint">Kamera und Bewegungssensoren erlauben. Geh langsam und halte das Handy nicht zu. Achte auf Geräte, Leinen und Hunde vor dir.</p>
+  </details>
 </main>
 
 <div id="pick" role="dialog" aria-label="Schild wählen" hidden><div class="row"><input id="pickQ" type="search" placeholder="Nummer oder Übung" aria-label="Schild suchen"><button id="pickX">Schließen</button></div><div id="pickList"></div></div>
@@ -113,6 +124,7 @@
 <script src="js/rally.js"></script>
 <script src="js/rallyread.js"></script>
 <script src="js/ar.js"></script>
+<script src="js/usdz.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -283,5 +283,5 @@
     draw(); const ro = new ResizeObserver(draw); ro.observe(canvas);
     return () => { live = false; ro.disconnect(); r.dispose(); };
   }
-  window.AR = { state: () => S, start, preview, warm: () => { if (!navigator.xr && navigator.maxTouchPoints) loadEngine().catch(() => {}); } };
+  window.AR = { state: () => S, start, preview, course: (items, W, H) => ({ ...world(items, false), frame: frame(W, H) }), warm: () => { if (!navigator.xr && navigator.maxTouchPoints) loadEngine().catch(() => {}); } };
 })();

@@ -60,8 +60,17 @@
   function render() {
     if (view === 'plan') drawPlan(); if (view === 'field') drawField(); if (view === 'frame') drawFrame();
     if (view === '3d') end3d = AR.preview(freshCanvas(), placed(), C.place.W, C.place.H);
-    if (view === 'ar') { AR.warm(); }
+    if (view === 'ar') { AR.warm(); apple(); }
   }
+  // Apple-AR: Die Datei muss fertig sein, bevor getippt wird, sonst öffnet das iPhone sie nicht
+  let ready = null, turn = 0;
+  async function apple() {
+    const on = Usdz.can(); $('apple').hidden = !on; $('own').classList.toggle('second', on); $('own').open = !on; if (!on) return;
+    const b = $('appleStart'), my = ++turn; ready = null; b.disabled = true; b.textContent = 'Wird vorbereitet …'; if (!C.obs.length) { b.textContent = 'Der Plan ist noch leer'; return; }
+    try { await new Promise(r => setTimeout(r, 60)); const u = await Usdz.make({ items: placed(), W: C.place.W, H: C.place.H }); if (my !== turn) return; ready = u; b.disabled = false; b.textContent = 'In AR ansehen'; }
+    catch (e) { console.error(e); if (my === turn) { b.textContent = 'Geht gerade nicht'; $('own').open = true; } }
+  }
+  $('appleStart').onclick = () => { if (ready) Usdz.open(ready); };
   const freshCanvas = () => { const o = $('c3d'), n = o.cloneNode(); o.replaceWith(n); return n; };
 
   /* ---------- Datei laden ---------- */
