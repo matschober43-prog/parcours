@@ -295,8 +295,51 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
       rows.forEach((r, i) => x.fillText(r, X, Y + H / 2 + (i - (rows.length - 1) / 2) * f * 1.1)); return;
     }
   }
+  /* ---------- Originalschilder ----------
+   * Kommen aus dem PDF, das der Nutzer selbst auswählt, werden auf dem Gerät ausgeschnitten und bleiben dort. Die Seite liefert keine Originale mit. */
+  const ORIG = {}, DB = () => new Promise((ok, no) => { const r = indexedDB.open('parcours-schilder', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const tx = async f => { const d = await DB(); try { return await new Promise((ok, no) => { const t = d.transaction('s', 'readwrite'), r = f(t.objectStore('s')); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
+  const show = m => Promise.all(Object.entries(m).map(async ([k, u]) => { const i = new Image(); i.src = u; await i.decode(); ORIG[k] = i; }));
+  const restore = async () => { for (const k of ['vdh', 'fci']) { const m = await tx(s => s.get(k)); if (m) await show(m); } };
+  const forget = async () => { await tx(s => s.clear()); for (const k in ORIG) delete ORIG[k]; };
+  const count = set => Object.keys(ORIG).filter(k => SIGNS[k] && SIGNS[k].set === set).length;
+  const ORDER = ['start', 'startr', 'ziel', 'Z-a', 'Z-b', 'Z-c', 'Z-d', 'Z-e', ...Object.keys(SIGNS).filter(k => SIGNS[k].set === 'vdh')];
+  // Lage aller größeren Bilder einer PDF-Seite, in Lesereihenfolge
+  async function boxes(page, lib) {
+    const ops = await page.getOperatorList(), O = lib.OPS, mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]; let m = [1, 0, 0, 1, 0, 0]; const st = [], out = [], H = page.view[3];
+    ops.fnArray.forEach((f, i) => { const a = ops.argsArray[i]; if (f === O.save) st.push(m); else if (f === O.restore) m = st.pop() || m; else if (f === O.transform) m = mul(m, a); else if (f === O.paintImageXObject || f === O.paintJpegXObject) { const w = Math.abs(m[0]), h = Math.abs(m[3]); if (w > 90 && h > 60) out.push([m[4], H - m[5] - h, w, h]); } });
+    out.sort((a, b) => a[1] - b[1]); const rows = []; for (const b of out) { const r = rows[rows.length - 1]; if (r && Math.abs(r[0][1] + r[0][3] / 2 - b[1] - b[3] / 2) < b[3] / 2) r.push(b); else rows.push([b]); } return rows.flatMap(r => r.sort((a, b) => a[0] - b[0]));
+  }
+  async function load(data, lib, tick) {
+    const pdf = await lib.getDocument({ data }).promise, got = {}, cut = async (page, l) => {        // l: [[Schlüssel, Kasten in PDF-Punkten]]
+      const z = 440 / Math.max(...l.map(q => q[1][2])), v = page.getViewport({ scale: z }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; await page.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+      for (const [k, b] of l) { const d = document.createElement('canvas'); d.width = Math.round(b[2] * z); d.height = Math.round(b[3] * z); d.getContext('2d').drawImage(c, -b[0] * z, -b[1] * z); got[k] = d.toDataURL('image/jpeg', .85); } c.width = 0;
+    };
+    const over = async (a, b) => { const [i, j] = await Promise.all([a, b].map(async u => { const m = new Image(); m.src = u; await m.decode(); return m; })), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = i.width; c.height = i.height; x.drawImage(i, 0, 0); x.globalCompositeOperation = 'multiply'; x.drawImage(j, i.width * .14, i.height * .28, i.width * .72, i.height * .72); return c.toDataURL('image/jpeg', .85); };
+    let run = [], n = 0, last = null;
+    for (let i = 1; i <= pdf.numPages; i++) {
+      tick(i, pdf.numPages); const page = await pdf.getPage(i), t = (await page.getTextContent()).items.map(q => q.str.trim()).filter(Boolean), all = t.join(' '), full = [0, 0, page.view[2], page.view[3]];
+      const own = [...new Set(t.filter(q => /^[1-4]\d\d$/.test(q) && SIGNS['F' + q]))], nat = [...new Set(t.map(q => q.replace(/\s/g, '')).filter(q => /^[B123]-\d{3}$/.test(q) && SIGNS[q]))];
+      if (page.view[2] > page.view[3]) {                                  // ein Schild je Seite, quer
+        if (own.length === 1) await cut(page, [['F' + own[0], full]]); else if (nat.length === 1) await cut(page, [[nat[0], full]]);
+        else if (!last && all.length < 40 && !/POINT/.test(all)) await cut(page, [[got.Fstart ? 'Fziel' : 'Fstart', full]]);                       // Start und Ziel sind reine Bilder
+        else if (!all && last) { const a = got[last]; await cut(page, [[last, full]]); got[last] = await over(a, got[last]); }   // im FCI-PDF liegt ein Teil von Schild 113 auf einer Extraseite
+        if (own.length === 1) last = 'F' + own[0]; else if (nat.length === 1) last = nat[0];
+      } else if (n < ORDER.length) {                                      // Übersicht im Regelwerk: 3 Schilder je Zeile, feste Reihenfolge
+        const b = await boxes(page, lib); if (b.length >= 12) { run.push([page, b]); n += b.length; } else if (n) { run = []; n = 0; }
+        if (n === ORDER.length) { let k = 0; for (const [p, l] of run) await cut(p, l.map(q => [ORDER[k++], q])); }
+      }
+    }
+    const f = Object.keys(got).filter(k => k[0] === 'F'), g = Object.keys(got).filter(k => k[0] !== 'F'), pack = l => Object.fromEntries(l.map(k => [k, got[k]]));
+    for (const [k, l] of [['fci', f], ['vdh', g]]) if (l.length > 20) { await tx(s => s.put(pack(l), k)); await show(pack(l)); }
+    return { vdh: g.length > 20 ? g.filter(k => SIGNS[k] && SIGNS[k].set).length : 0, fci: f.length > 20 ? f.filter(k => SIGNS[k]).length : 0 };
+  }
+  const real = (k, fci) => (fci && ORIG['F' + k]) || ORIG[k];
+  function photo(img, W) { const c = document.createElement('canvas'), H = Math.round(W / 1.414), x = c.getContext('2d'), z = Math.min(W / img.width, H / img.height); c.width = W; c.height = H; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(img, (W - img.width * z) / 2, (H - img.height * z) / 2, img.width * z, img.height * z); x.strokeStyle = '#111'; x.lineWidth = W / 150; x.strokeRect(0, 0, W, H); return c; }
+
   const look = s => s.set === 'fci' ? ['#12328f', '#ffffff'] : ['#ffc928', '#1a1a1a'];
   function face(o, W = 594) {                                // A4 quer
+    const r = real(o.code, o.fci); if (r) return photo(r, W);
     const s = get(o), c = document.createElement('canvas'), H = Math.round(W / 1.414), x = c.getContext('2d'), [bg, ink] = look(s), k = W / 594; c.width = W; c.height = H;
     x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = bg; x.fillRect(0, 0, W * .43, H); icon(x, s.icon, W * .03, H / 2 - W * .185, W * .37, ink);
     x.fillStyle = '#111'; x.textBaseline = 'middle'; x.textAlign = 'left'; const L = W * .46, B = W * .51;
@@ -318,19 +361,24 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
   function build(o) {
     const T = THREE, g = new T.Group(); if (o.type !== 'schild') { g.add(prop(o.type, 0, 0)); return g; }
     // Aufsteller: Das Schild lehnt schräg und schaut dem Team entgegen
-    const tex = new T.CanvasTexture(face(o)); tex.anisotropy = 8; const p = new T.Mesh(new T.PlaneGeometry(.297, .21), new T.MeshBasicMaterial({ map: tex })), q = new T.Group(); q.rotation.y = -Math.PI / 2; p.rotation.x = -(Math.PI / 2 - TILT); p.position.set(0, .16, 0); q.add(p);
+    const board = (img, dz) => {
+    const tex = new T.CanvasTexture(img); tex.anisotropy = 8; const p = new T.Mesh(new T.PlaneGeometry(.297, .21), new T.MeshBasicMaterial({ map: tex })), q = new T.Group(); q.rotation.y = -Math.PI / 2; p.rotation.x = -(Math.PI / 2 - TILT); p.position.set(0, .16, 0); q.add(p);
     const b = new T.Mesh(new T.BoxGeometry(.32, .26, .012), lam('#2b3440')); b.rotation.x = p.rotation.x; b.position.set(0, .15, -.012); q.add(b); const f = new T.Mesh(new T.BoxGeometry(.3, .26, .012), lam('#2b3440')); f.rotation.x = -p.rotation.x; f.position.set(0, .14, -.13); q.add(f);
-    g.add(q); for (const [t, x, z] of kit(o)) g.add(prop(t, x, z)); return g;
+    q.position.z = dz; g.add(q); };
+    board(face(o), 0); if (o.add && ORIG[o.code] && ORIG['Z-' + o.add]) board(photo(ORIG['Z-' + o.add], 594), .34);     // Zusatzschild rechts daneben
+    for (const [t, x, z] of kit(o)) g.add(prop(t, x, z)); return g;
   }
   // Große Tafel über dem Schild: links die Station, daneben groß die Schildnummer, darunter die Übung
   function label(o) {
-    const T = THREE, s = get(o), c = document.createElement('canvas'), x = c.getContext('2d'), [bg, ink] = look(s), n = o.nums.join('/'); c.width = 640; c.height = 360;
-    x.fillStyle = bg; x.strokeStyle = '#fff'; x.lineWidth = 10; x.beginPath(); x.moveTo(35, 5); x.arcTo(635, 5, 635, 355, 30); x.arcTo(635, 355, 5, 355, 30); x.arcTo(5, 355, 5, 5, 30); x.arcTo(5, 5, 635, 5, 30); x.fill(); x.stroke(); x.textBaseline = 'middle'; x.textAlign = 'center';
+    const T = THREE, s = get(o), c = document.createElement('canvas'), x = c.getContext('2d'), [bg, ink] = look(s), n = o.nums.join('/'), r = real(o.code, o.fci), H = r && s.set ? 640 : 360; c.width = 640; c.height = H;
+    x.fillStyle = bg; x.strokeStyle = '#fff'; x.lineWidth = 10; x.beginPath(); x.moveTo(35, 5); x.arcTo(635, 5, 635, H - 5, 30); x.arcTo(635, H - 5, 5, H - 5, 30); x.arcTo(5, H - 5, 5, 5, 30); x.arcTo(5, 5, 635, 5, 30); x.fill(); x.stroke(); x.textBaseline = 'middle'; x.textAlign = 'center';
     if (n) { x.fillStyle = '#d3123a'; x.beginPath(); x.arc(112, 122, 88, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; fit(x, n, 112, 40, 145, 170, 130); }
     x.fillStyle = ink; const L = n ? 212 : 30, W = 610 - L; let f = 230; do { f -= 6; x.font = `700 ${f}px "Barlow Condensed",system-ui,Arial`; } while (x.measureText(s.short).width > W); x.fillText(s.short, L + W / 2, 130);
-    if (s.set || o.add) fit(x, s.name + (o.add ? ` + ${o.add}) ${ADD[o.add]}` : ''), 320, 226, 590, 120, 62);
-    const m = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); m.scale.set(1.24, .7, 1); m.renderOrder = 10; return m;
+    const z = o.add && ORIG['Z-' + o.add];
+    if (H > 360) { if (z) { x.drawImage(photo(r, 300), 15, 330); x.drawImage(photo(z, 300), 325, 330); } else x.drawImage(photo(r, 550), 45, 236); }
+    else if (s.set || o.add) fit(x, s.name + (o.add ? ` + ${o.add}) ${ADD[o.add]}` : ''), 320, 226, 590, 120, 62);
+    const m = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); m.scale.set(1.24, 1.24 * H / 640, 1); m.center.set(.5, H > 360 ? .28 : .5); m.renderOrder = 10; return m;
   }
   const NAMES = { pylone: 'Pylone', kegel: 'Große Pylone', schale: 'Futterschale', sprung: 'Offene Hürde' };
-  window.Rally = { SIGNS, CLASSES, ADD, NAMES, signs, kit, get, face, build, label };
+  window.Rally = { SIGNS, CLASSES, ADD, NAMES, signs, kit, get, face, build, label, load, restore, forget, count };
 })();

@@ -23,7 +23,7 @@
   const HINT = { agility: $('upHint').textContent, rally: 'Bild, Screenshot, Foto oder PDF. Dein Plan liegt dann als Vorlage auf dem Feld und du setzt die Schilder darauf. Automatisch gelesen werden Rally-Pläne noch nicht. Dein Plan bleibt auf diesem Gerät.' };
   const pick = s => {
     sport = s; localStorage.setItem('parcours-sport', s); for (const b of $('sports').children) b.setAttribute('aria-pressed', b.dataset.s === s);
-    $('classes').hidden = s !== 'rally'; $('test').hidden = s === 'rally'; $('upHint').textContent = HINT[s]; for (const b of $('classes').children) b.setAttribute('aria-pressed', b.dataset.k === klasse); list();
+    $('classes').hidden = s !== 'rally'; $('orig').hidden = s !== 'rally'; $('test').hidden = s === 'rally'; $('upHint').textContent = HINT[s]; for (const b of $('classes').children) b.setAttribute('aria-pressed', b.dataset.k === klasse); list();
   };
   $('classes').append(...['B', '1', '2', '3', 'S', 'F'].map(k => { const b = btn(k === 'F' ? 'FCI international' : Rally.CLASSES[k].name, () => { klasse = k; localStorage.setItem('parcours-klasse', k); pick(sport); }); b.dataset.k = k; return b; }));
   const rally = () => C && C.sport === 'rally';
@@ -67,13 +67,28 @@
   /* ---------- Datei laden ---------- */
   $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f); };
   addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) load(f); });
+  async function reader() {
+    if (!window.pdfjsLib) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/pdf/pdf.min.js'; s.onload = ok; s.onerror = () => no(new Error('PDF-Leser nicht geladen')); document.head.append(s); });
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf/pdf.worker.min.js'; return pdfjsLib;
+  }
+  // Originalschilder: PDF wählen, Bilder auf dem Gerät ausschneiden und dort speichern
+  function origState() {
+    const v = Rally.count('vdh'), f = Rally.count('fci'); $('origDel').hidden = !(v + f);
+    $('origText').textContent = v + f ? 'Originalschilder geladen: ' + [v && `VDH ${v}`, f && `FCI ${f}`].filter(Boolean).join(', ') + '. Sie liegen nur auf diesem Gerät.' : 'Du willst die echten Schilder sehen? Wähle das PDF mit dem VDH-Regelwerk ab 2027 oder den FCI-Schildern. Die Bilder bleiben auf diesem Gerät.';
+  }
+  $('origFile').onchange = async e => {
+    const f = e.target.files[0], b = $('busy').firstElementChild, t = b.textContent; e.target.value = ''; if (!f) return;
+    try { const r = await busy(async () => Rally.load(await f.arrayBuffer(), await reader(), (i, n) => { b.textContent = `Schilder werden gelesen, Seite ${i} von ${n}`; })); toast(r.vdh || r.fci ? `Geladen: ${[r.vdh && r.vdh + ' VDH-Schilder', r.fci && r.fci + ' FCI-Schilder'].filter(Boolean).join(' und ')}.` : 'In diesem PDF habe ich keine Schilder gefunden. Nimm das ganze VDH-Regelwerk ab 2027 oder das FCI-Dokument mit den Schildern.'); }
+    catch (err) { console.error(err); toast('Die Schilder konnten nicht geladen oder gespeichert werden.'); } b.textContent = t; origState();
+  };
+  $('origDel').onclick = async () => { await Rally.forget().catch(() => {}); origState(); };
+  Rally.restore().catch(() => {}).then(() => { origState(); if (view === 'plan') drawPlan(); });
   async function load(f) {
     try {
       await busy(async () => {
         const cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true });
         if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
-          if (!window.pdfjsLib) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/pdf/pdf.min.js'; s.onload = ok; s.onerror = () => no(new Error('PDF-Leser nicht geladen')); document.head.append(s); });
-          pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf/pdf.worker.min.js';
+          await reader();
           const p = await (await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise).getPage(1), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 1800 / Math.max(v0.width, v0.height) });
           cv.width = v.width; cv.height = v.height; await p.render({ canvasContext: x, viewport: v }).promise;
         } else {
@@ -167,7 +182,7 @@
     const draw = () => {
       const q = Q.value.trim().toLowerCase(), key = q.replace(/\s/g, ''), num0 = /^\d+$/.test(key) ? +key : null;
       const hit = Rally.signs(C.klasse || 'B').filter(s => !q || (num0 !== null ? s.short.replace(/\D/g, '').startsWith(String(num0)) : s.name.toLowerCase().includes(q) || s.short.toLowerCase().replace(/\s/g, '').startsWith(key)));
-      const used = new Set(C.obs.map(o => o.code)); L.replaceChildren(...hit.map(s => { const b = btn('', () => { end(); done({ type: 'schild', code: s.code }); }); b.setAttribute('aria-label', `${s.short} ${s.name}`); b.append(Rally.face({ code: s.code }, 300)); if (used.has(s.code)) b.style.opacity = .55; return b; }),
+      const used = new Set(C.obs.map(o => o.code)); L.replaceChildren(...hit.map(s => { const b = btn('', () => { end(); done({ type: 'schild', code: s.code }); }); b.setAttribute('aria-label', `${s.short} ${s.name}`); b.append(Rally.face({ code: s.code, fci: C.klasse === 'F' }, 300)); if (Rally.count(s.set || 'vdh')) b.append(s.short); if (used.has(s.code)) b.style.opacity = .55; return b; }),
         ...(q ? [] : Object.entries(Rally.NAMES).map(([t, n]) => btn(n, () => { end(); done({ type: t }); }, 'wide')))); if (!L.children.length) L.textContent = 'Kein Schild gefunden. In dieser Klasse gibt es die Nummer nicht, die Klasse kannst du im Plan ändern.'; L.scrollTop = 0;
     };
     Q.value = ''; Q.oninput = draw; $('pickX').onclick = end; $('pick').hidden = false; draw();
@@ -264,7 +279,7 @@
   // Planmeter -> Platzmeter (y noch nach unten). Nur die Abstände wachsen, die Geräte nicht.
   function onField() { const { W, H, s, dx, dy, r } = C.place, c = Math.cos(r * deg), n = Math.sin(r * deg); return C.obs.map(o => { const x = (o.x - C.w / 2) * s, y = (o.y - C.h / 2) * s; return { ...o, check: undefined, x: W / 2 + dx + x * c - y * n, y: H / 2 + dy + x * n + y * c, rot: o.rot + r * deg }; }); }
   // für 3D und AR: y zählt von der vorderen Platzkante weg, Winkel gegen den Uhrzeigersinn
-  const placed = () => onField().map(o => ({ ...o, y: C.place.H - o.y, rot: -o.rot })).sort((a, b) => rally() ? rank(a) - rank(b) : (a.nums[0] || 99) - (b.nums[0] || 99));
+  const placed = () => onField().map(o => ({ ...o, ...(C.klasse === 'F' && { fci: true }), y: C.place.H - o.y, rot: -o.rot })).sort((a, b) => rally() ? rank(a) - rank(b) : (a.nums[0] || 99) - (b.nums[0] || 99));
   function corners(o) { const c = Math.cos(o.rot), n = Math.sin(o.rot), { L, W } = Models.size(o), l = o.type === 'tunnel' ? Models.line(o).flatMap(p => [[p[0], p[1] - .3], [p[0], p[1] + .3]]) : [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]]; for (const [t, x, y] of Rally.kit(o)) for (const a of [-1, 1]) for (const b of [-1, 1]) l.push([x + a * TYPES[t].L / 2, y + b * TYPES[t].W / 2]); return l.map(([u, v]) => [o.x + u * c - v * n, o.y + u * n + v * c]); }
   // Platz, den der Hund am Zaun braucht: Sprünge m Meter in Laufrichtung davor und dahinter (seitlich dürfen sie nah stehen),
   // Steg, A-Wand und Wippe rundum 1 m, falls er herunterspringt, Tunnel und Slalom 1 m vor den Öffnungen.
