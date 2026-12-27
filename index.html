@@ -74,14 +74,20 @@
 <main id="v-ar" hidden>
   <h2>In AR aufbauen</h2>
   <section id="apple" hidden>
-    <ol>
-      <li><b>Gerade starten:</b> Stell dich an die vordere linke Platzecke und schau gerade in den Platz hinein. Tippe erst dann auf den Knopf und schwenk das Handy langsam über den Boden.</li>
-      <li><b>Rote Stange</b> (vorne links): Schieb den Parcours mit einem Finger grob an die Ecke. Tippe dann im Bild auf die Tasten neben der Stange: schieben, drehen, höher und tiefer.</li>
-      <li><b>Blaue Stange</b> (vorne rechts): Geh hin und tippe dort auf „weg“ oder „her“, bis sie auf der Ecke steht. Dann liegt der Platz gerade.</li>
-      <li><b>Schwebt es nur auf einer Seite?</b> Dann ist der Boden schräg. An der blauen und an der weißen Stange (hinten links) hebst und senkst du nur dieses Ende.</li>
-    </ol>
+    <h3>An welcher Ecke stehst du?</h3>
+    <div id="eck"><span id="eckF"></span><button data-e="hl">hinten links</button><button data-e="hr">hinten rechts</button><button data-e="vl">vorne links</button><button data-e="vr">vorne rechts</button></div>
+    <h3>Wo ist der Zaun?</h3>
+    <div class="row" id="zaun"><button data-q="">Am Seitenrand</button><button data-q="1" id="zaunQ">Am vorderen Rand</button></div>
+    <h3>Höhe <output id="hOut"></output></h3>
+    <div class="row" id="hoch"><button data-h="-10">−10</button><button data-h="-2">−2</button><button data-h="0">Null</button><button data-h="2">+2</button><button data-h="10">+10</button></div>
     <button id="appleStart" class="btn big" disabled>Wird vorbereitet …</button>
-    <p class="hint">Alles steht in echter Größe. Zum Nachprüfen steht auf der vorderen Kante eine 10-m-Marke: Miss von der roten Stange bis dorthin. Achte beim Gehen auf Geräte, Leinen und Hunde vor dir.</p>
+    <ol>
+      <li>Stell dich an deine Ecke und schau <b>am Zaun entlang</b>, so wie die rote Linie oben im Bild. Tippe erst dann auf den Knopf und schwenk das Handy langsam über den Boden.</li>
+      <li>Schieb mit einem Finger, bis die <b>rote Stange</b> auf deiner Ecke steht. Dreh mit zwei Fingern, bis die <b>rote Linie</b> am Zaun entlangläuft. Am anderen Ende steht die blaue Stange.</li>
+      <li>Schwebt alles oder steckt es im Boden? Schließ AR oben links, ändere hier die Höhe und starte neu. Ecke und Höhe bleiben gespeichert, nur anlegen musst du den Platz noch einmal.</li>
+    </ol>
+    <label class="check"><input id="gross" type="checkbox"> Größe mit den Fingern ändern erlauben</label>
+    <p class="hint">Aus heißt: alles bleibt in echter Größe. Zum Nachprüfen steht auf der roten Linie eine 10-m-Marke. Achte beim Gehen auf Geräte, Leinen und Hunde vor dir.</p>
   </section>
   <details id="own" open><summary>Bisheriges AR mit zwei Messpunkten</summary>
   <ol>

@@ -62,15 +62,26 @@
     if (view === '3d') end3d = AR.preview(freshCanvas(), placed(), C.place.W, C.place.H);
     if (view === 'ar') { AR.warm(); apple(); }
   }
-  // Apple-AR: Die Datei muss fertig sein, bevor getippt wird, sonst öffnet das iPhone sie nicht
-  let ready = null, turn = 0;
+  // Apple-AR: Ecke und Höhe werden vorher eingestellt und für den nächsten Plan gemerkt.
+  // Die Datei muss fertig sein, bevor getippt wird, sonst öffnet das iPhone sie nicht.
+  const ARSET = 'parcours-ar'; let ready = null, turn = 0;
+  const arset = () => { let g = {}; try { g = JSON.parse(localStorage.getItem(ARSET)) || {}; } catch { } return { ecke: 'vl', quer: false, h: 0, gross: false, ...g }; };
+  function setAr(p) { const a = { ...arset(), ...p }; try { localStorage.setItem(ARSET, JSON.stringify(a)); } catch { } apple(); }
   async function apple() {
     const on = Usdz.can(); $('apple').hidden = !on; $('own').classList.toggle('second', on); $('own').open = !on; if (!on) return;
+    const a = arset(), { W, H } = C.place;
+    for (const q of $('eck').querySelectorAll('button')) q.setAttribute('aria-pressed', q.dataset.e === a.ecke);
+    $('eckF').className = a.quer ? a.ecke[0] : a.ecke[1]; $('zaunQ').textContent = a.ecke[0] === 'v' ? 'Am vorderen Rand' : 'Am hinteren Rand'; for (const q of $('zaun').children) q.setAttribute('aria-pressed', !!q.dataset.q === a.quer);
+    $('hOut').textContent = a.h ? `${Math.abs(a.h)} cm ${a.h > 0 ? 'höher' : 'tiefer'}` : 'am Boden'; $('gross').checked = a.gross;
     const b = $('appleStart'), my = ++turn; ready = null; b.disabled = true; b.textContent = 'Wird vorbereitet …'; if (!C.obs.length) { b.textContent = 'Der Plan ist noch leer'; return; }
-    try { await new Promise(r => setTimeout(r, 60)); const u = await Usdz.make({ items: placed(), W: C.place.W, H: C.place.H }); if (my !== turn) return; ready = u; b.disabled = false; b.textContent = 'In AR ansehen'; }
+    try { await new Promise(r => setTimeout(r, 250)); if (my !== turn) return; const u = await Usdz.make({ items: placed(), W, H, ecke: a.ecke, quer: a.quer, hoch: a.h / 100 }); if (my !== turn) return; ready = u; b.disabled = false; b.textContent = 'In AR ansehen'; }
     catch (e) { console.error(e); if (my === turn) { b.textContent = 'Geht gerade nicht'; $('own').open = true; } }
   }
-  $('appleStart').onclick = () => { if (ready) Usdz.open(ready); };
+  $('eck').onclick = e => { if (e.target.dataset.e) setAr({ ecke: e.target.dataset.e }); };
+  $('zaun').onclick = e => { if (e.target.dataset.q != null) setAr({ quer: !!e.target.dataset.q }); };
+  $('hoch').onclick = e => { const d = e.target.dataset.h; if (d) setAr({ h: +d ? Math.max(-150, Math.min(150, arset().h + +d)) : 0 }); };
+  $('gross').onchange = e => setAr({ gross: e.target.checked });
+  $('appleStart').onclick = () => { if (ready) Usdz.open(ready, arset().gross); };
   const freshCanvas = () => { const o = $('c3d'), n = o.cloneNode(); o.replaceWith(n); return n; };
 
   /* ---------- Datei laden ---------- */
