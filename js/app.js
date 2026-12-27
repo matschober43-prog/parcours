@@ -33,7 +33,7 @@
   function open(c) { C = c; undo = []; sel = -1; vb = null; $('undo').hidden = true; $('title').value = c.name; go('plan'); }
   function create(o) {
     const w = o.w, h = o.h;
-    open({ id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, A: [0, 0], B: [Math.min(w, 20), 0], ...o.place } }); save();
+    open({ id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
   }
   $('title').onchange = e => { C.name = e.target.value.trim() || 'Plan'; e.target.value = C.name; save(); };
 
@@ -49,7 +49,7 @@
   function render() {
     if (view === 'plan') drawPlan(); if (view === 'field') drawField(); if (view === 'frame') drawFrame();
     if (view === '3d') end3d = AR.preview(freshCanvas(), placed(), C.place.W, C.place.H);
-    if (view === 'ar') { AR.warm(); const { A, B } = C.place, d = Math.hypot(B[0] - A[0], B[1] - A[1]); $('abText').textContent = `A und B, ${de(d)} m auseinander` + (A[1] === 0 && B[1] === 0 ? `, beide auf der vorderen Platzkante. A liegt ${A[0] ? de(A[0]) + ' m von der linken Ecke' : 'in der linken Ecke'}, B rechts davon.` : `. A: ${de(A[0])} m von links, ${de(A[1])} m von vorn. B: ${de(B[0])} m von links, ${de(B[1])} m von vorn.`); }
+    if (view === 'ar') { AR.warm(); }
   }
   const freshCanvas = () => { const o = $('c3d'), n = o.cloneNode(); o.replaceWith(n); return n; };
 
@@ -203,13 +203,12 @@
     const kids = [el('rect', { width: p.W, height: p.H, fill: '#cfe8c8', stroke: '#10402a', 'stroke-width': .2 })];
     for (let i = 5; i < Math.max(p.W, p.H); i += 5) { if (i < p.W) kids.push(el('path', { d: `M${i} 0V${p.H}`, stroke: '#fff', 'stroke-width': .08 })); if (i < p.H) kids.push(el('path', { d: `M0 ${p.H - i}H${p.W}`, stroke: '#fff', 'stroke-width': .08 })); }
     const out = [], tight = []; for (const o of items) { const off = l => l.some(c => c[0] < 0 || c[1] < 0 || c[0] > p.W || c[1] > p.H), bad = off(corners(o)), near = !bad && p.fence !== false && off(zone(o, 2)); if (bad || near) (bad ? out : tight).push(o.nums.join('/') || TYPES[o.type].name); kids.push(symbol({ ...o, check: bad || near }, false, Math.max(.6, Math.min(1, p.W / 45)))); }
-    for (const k of ['A', 'B']) kids.push(Object.assign(el('circle', { cx: p[k][0], cy: p.H - p[k][1], r: 1.3, fill: k === 'A' ? '#e4002b' : '#1769ff', stroke: '#fff', 'stroke-width': .2 }), { _k: k }), Object.assign(el('text', { x: p[k][0], y: p.H - p[k][1] + .6, 'font-size': 1.7, 'text-anchor': 'middle', fill: '#fff' }), { textContent: k }));
     kids.push(Object.assign(el('text', { x: p.W / 2, y: p.H + 2.3, 'font-size': 1.3, 'text-anchor': 'middle', fill: '#10402a' }), { textContent: 'vorn, hier stehst du' })); s.replaceChildren(...kids);
     const m = $('fieldMsg'); m.className = out.length || tight.length ? 'warn' : ''; m.textContent = out.length || tight.length ? [out.length && `Ragt über den Platz hinaus: ${out.join(', ')}`, tight.length && `Zu nah am Zaun: ${tight.join(', ')} (Sprünge brauchen etwa 2 m Landeplatz, Steg, A-Wand und Wippe 1 m)`].filter(Boolean).join('. ') : `Alles passt auf ${de(p.W)} × ${de(p.H)} m.`;
     if (document.activeElement !== $('pw')) $('pw').value = p.W; if (document.activeElement !== $('ph')) $('ph').value = p.H;
     $('fence').checked = p.fence !== false; $('s').value = p.s * 100; $('sOut').textContent = Math.round(p.s * 100) + ' %'; $('r').value = p.r; $('rOut').textContent = p.r + '°';
   }
-  for (const [id, k] of [['pw', 'W'], ['ph', 'H']]) $(id).onchange = e => { const v = num(e.target.value); if (!(v >= 5 && v <= 120)) { e.target.value = C.place[k]; toast('Bitte 5 bis 120 Meter.'); return; } mark(); C.place[k] = v; const p = C.place; for (const q of ['A', 'B']) p[q] = [Math.min(p[q][0], p.W), Math.min(p[q][1], p.H)]; if (Math.hypot(p.A[0] - p.B[0], p.A[1] - p.B[1]) < 3) { p.A = [0, 0]; p.B = [Math.min(p.W, 20), 0]; } e.target.blur(); save(); drawField(); };
+  for (const [id, k] of [['pw', 'W'], ['ph', 'H']]) $(id).onchange = e => { const v = num(e.target.value); if (!(v >= 5 && v <= 120)) { e.target.value = C.place[k]; toast('Bitte 5 bis 120 Meter.'); return; } mark(); C.place[k] = v; e.target.blur(); save(); drawField(); };
   for (const id of ['s', 'r']) { const i = $(id); i.onpointerdown = mark; i.onkeydown = e => { if (/Arrow/.test(e.key) && !e.repeat) mark(); }; i.oninput = () => { C.place[id] = id === 's' ? i.value / 100 : +i.value; drawField(); }; i.onchange = save; }
   $('fence').onchange = e => { mark(); C.place.fence = e.target.checked; save(); drawField(); };
   $('reset').onclick = () => { mark(); Object.assign(C.place, { s: 1, dx: 0, dy: 0, r: 0 }); save(); drawField(); };
@@ -220,18 +219,17 @@
     if (p.s < .95) toast(`Der Platz ist kleiner als der Plan. Die Abstände sind auf ${Math.round(p.s * 100)} % verkürzt, prüfe, ob das für deinen Hund noch passt.`);
   };
   { const s = $('fieldSvg'); let a = null;
-    s.onpointerdown = e => { s.setPointerCapture(e.pointerId); const p = at(s, e), P = C.place; mark(); a = e.target._k ? { k: e.target._k } : { d: [P.dx - p[0], P.dy - p[1]] }; };
-    s.onpointermove = e => { if (!a) return; const p = at(s, e), P = C.place, r = v => Math.round(v * 2) / 2; a.m = 1; if (a.k) P[a.k] = [Math.min(P.W, Math.max(0, r(p[0]))), Math.min(P.H, Math.max(0, r(P.H - p[1])))]; else { P.dx = Math.round((p[0] + a.d[0]) * 10) / 10; P.dy = Math.round((p[1] + a.d[1]) * 10) / 10; } drawField(); };
-    s.onpointerup = s.onpointercancel = () => { if (!a) return; if (!a.m) { undo.pop(); $('undo').hidden = !undo.length; } a = null; const { A, B } = C.place; if (Math.hypot(A[0] - B[0], A[1] - B[1]) < 5) toast('A und B sollten mindestens 5 m auseinanderliegen, sonst wird AR ungenau.'); save(); };
+    s.onpointerdown = e => { s.setPointerCapture(e.pointerId); const p = at(s, e), P = C.place; mark(); a = { d: [P.dx - p[0], P.dy - p[1]] }; };
+    s.onpointermove = e => { if (!a) return; const p = at(s, e), P = C.place; a.m = 1; P.dx = Math.round((p[0] + a.d[0]) * 10) / 10; P.dy = Math.round((p[1] + a.d[1]) * 10) / 10; drawField(); };
+    s.onpointerup = s.onpointercancel = () => { if (!a) return; if (!a.m) { undo.pop(); $('undo').hidden = !undo.length; } a = null; save(); };
   }
 
   /* ---------- Start ---------- */
   $('empty').onclick = () => create({ w: 40, h: 20 });
-  $('test').onclick = () => { create({ w: 20, h: 42, name: 'Genauigkeitstest', obs: [10, 20, 30, 40].map((d, i) => ({ type: 'huerde', nums: [i + 1], x: 10, y: 42 - d, rot: -Math.PI / 2 })) }); go('field'); toast('Vier Hürden, 10, 20, 30 und 40 m von der Linie A–B entfernt. Starte AR und miss nach, wo sie wirklich stehen.'); };
+  $('test').onclick = () => { create({ w: 20, h: 42, name: 'Genauigkeitstest', obs: [10, 20, 30, 40].map((d, i) => ({ type: 'huerde', nums: [i + 1], x: 10, y: 42 - d, rot: -Math.PI / 2 })) }); go('field'); toast('Vier Hürden, 10, 20, 30 und 40 m von der Linie A–B entfernt. Starte AR, setze A und B, tippe ohne zu schieben auf „Plan hier festlegen“ und miss nach.'); };
   $('arStart').onclick = async () => {
-    const { A, B } = C.place; if (!C.obs.length) { toast('Der Plan enthält noch keine Geräte.'); return; }
-    if (Math.hypot(A[0] - B[0], A[1] - B[1]) < 2) { toast('A und B liegen zu nah beieinander. Verschiebe sie unter „Platz“.'); return; }
-    $('arStart').disabled = true; try { await AR.start({ items: placed(), A, B }); } catch (e) { console.error(e); document.body.classList.remove('ar'); $('arUi').hidden = true; toast(e.message || 'AR konnte nicht starten.'); } $('arStart').disabled = false;
+    if (!C.obs.length) { toast('Der Plan enthält noch keine Geräte.'); return; }
+    $('arStart').disabled = true; try { await AR.start({ items: placed(), W: C.place.W, H: C.place.H }); } catch (e) { console.error(e); document.body.classList.remove('ar'); $('arUi').hidden = true; toast(e.message || 'AR konnte nicht starten.'); } $('arStart').disabled = false;
   };
   window.App = { toast, state: () => C, placed };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

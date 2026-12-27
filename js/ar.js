@@ -1,6 +1,6 @@
 /* AR: Android über WebXR (ARCore), iPhone über die 8th-Wall-Engine.
  * Beide Wege liefern nur: eine Kamera im Raum und den Punkt am Boden unter dem Fadenkreuz.
- * Ausgerichtet wird über zwei Punkte A und B, deren Abstand auf dem Platz bekannt ist. */
+ * Der Maßstab kommt aus zwei beliebigen Punkten A und B, deren Abstand der Nutzer eingibt. Danach schiebt er den Plan mit den Fingern zurecht. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -26,48 +26,113 @@
   }
   const cone = c => { const T = THREE, m = new T.Mesh(new T.ConeGeometry(.08, .28, 16), new T.MeshLambertMaterial({ color: c })); m.geometry.translate(0, .14, 0); m.visible = false; return m; };
 
-  // plan: {items, A:[x,y], B:[x,y]} in Feldmetern
+  // Umriss des Platzes, nur beim Verschieben zu sehen
+  function frame(W, H) {
+    const T = THREE, g = new T.Group(), m = new T.MeshBasicMaterial({ color: '#fff', side: T.DoubleSide, transparent: true, opacity: .85 });
+    for (const [x, z, l, w] of [[W / 2, 0, W, .12], [W / 2, -H, W, .06], [0, -H / 2, .06, H], [W, -H / 2, .06, H]]) { const q = new T.Mesh(new T.PlaneGeometry(l, w), m); q.rotation.x = -Math.PI / 2; q.position.set(x, .01, z); g.add(q); }
+    return g;
+  }
+
+  // plan: {items, W, H} in Feldmetern, die vordere linke Ecke ist (0, 0)
   function begin(scene, plan, kind) {
     lights(scene);
-    const w = world(plan.items, true), ring = ringMesh(), ca = cone('#e4002b'), cb = cone('#1769ff'); scene.add(w.root, ring, ca, cb);
-    S = { ...S, ...w, scene, ring, ca, cb, plan, kind, a: null, b: null, step: 'A', sel: 0, ghost: false };
+    const w = world(plan.items, true), ring = ringMesh(), ca = cone('#e4002b'), cb = cone('#1769ff'), box = frame(plan.W, plan.H); w.root.add(box); scene.add(w.root, ring, ca, cb);
+    S = { ...S, ...w, scene, ring, ca, cb, box, plan, kind, a: null, b: null, D: null, la: null, lb: null, s: 1, step: 'A', sel: 0, ghost: false };
     ui();
   }
 
-  // Legt den Plan so, dass A und B auf den angetippten Bodenpunkten liegen
+  // Legt den Plan so, dass die Planpunkte la und lb auf den angetippten Bodenpunkten a und b liegen.
+  // Der Maßstab kommt aus der Strecke, die der Nutzer gemessen und eingegeben hat.
   function align() {
-    const { plan, a, b, root, kind } = S, dx = plan.B[0] - plan.A[0], dz = -(plan.B[1] - plan.A[1]);
-    const ex = b.x - a.x, ez = b.z - a.z, D = Math.hypot(dx, dz), E = Math.hypot(ex, ez);
-    // iPhone: Die Engine kennt keinen echten Maßstab, er kommt aus der gemessenen Strecke A–B
-    const k = kind === 'xr8' ? E / D : 1, th = Math.atan2(dz, dx) - Math.atan2(ez, ex);
+    const { a, b, la, lb, root } = S, ex = b.x - a.x, ez = b.z - a.z, dx = lb.x - la.x, dz = lb.z - la.z, k = Math.hypot(ex, ez) / Math.hypot(dx, dz), th = Math.atan2(dz, dx) - Math.atan2(ez, ex);
     root.scale.setScalar(k); root.rotation.y = th;
-    const mid = new THREE.Vector3((plan.A[0] + plan.B[0]) / 2 * k, 0, -(plan.A[1] + plan.B[1]) / 2 * k).applyAxisAngle(new THREE.Vector3(0, 1, 0), th);
-    root.position.set((a.x + b.x) / 2 - mid.x, (a.y + b.y) / 2, (a.z + b.z) / 2 - mid.z); root.visible = true;
-    S.k = k; S.err = kind === 'xr8' ? null : E - D;
+    const mid = la.clone().add(lb).multiplyScalar(k / 2).applyAxisAngle(UP(), th);
+    root.position.set((a.x + b.x) / 2 - mid.x, (a.y + b.y) / 2, (a.z + b.z) / 2 - mid.z); root.updateMatrixWorld(true); S.k = k;
   }
+  const UP = () => new THREE.Vector3(0, 1, 0), span = () => Math.hypot(S.b.x - S.a.x, S.b.z - S.a.z);
 
   function place() {
     if (!S || !S.ring.visible) return;
     const p = S.ring.position.clone();
     if (S.step === 'A') { S.a = p; S.ca.position.copy(p); S.ca.visible = true; S.step = 'B'; }
     else if (S.step === 'B') {
-      if (p.distanceTo(S.a) < .8) { say('B liegt zu nah an A. Geh zu Punkt B und setze ihn dort.'); return; }
-      S.b = p; S.cb.position.copy(p); S.cb.visible = true; align(); S.step = 'go';
+      if (p.distanceTo(S.a) < .3) { say('B liegt fast auf A. Geh zu Punkt B und setze ihn dort.'); return; }
+      S.b = p; S.cb.position.copy(p); S.cb.visible = true;
+      if (S.lb) { align(); S.root.visible = true; S.step = 'go'; } else ask();             // beide neu gesetzt: Plan bleibt, wo er auf dem Platz lag
     } else if (S.step === 'fixA' || S.step === 'fixB') {        // nur verschieben, Drehung und Maßstab bleiben
-      const q = S.step === 'fixA' ? S.plan.A : S.plan.B, cur = S.root.localToWorld(new THREE.Vector3(q[0], 0, -q[1]));
-      S.root.position.x += p.x - cur.x; S.root.position.z += p.z - cur.z; S.root.position.y = p.y;
-      S.moved = Math.hypot(p.x - cur.x, p.z - cur.z) / S.k; S.step = 'go';
+      const cur = S.root.localToWorld((S.step === 'fixA' ? S.la : S.lb).clone()), d = p.clone().sub(cur);
+      S.root.position.add(d); S.a.add(d); S.b.add(d); S.ca.position.copy(S.a); S.cb.position.copy(S.b);
+      S.moved = Math.hypot(d.x, d.z) / S.k; S.step = 'go';
     }
     ui();
   }
 
+  /* ---------- Strecke A–B eingeben (eigene Tasten, die Handytastatur stört in AR) ---------- */
+  const KEY = 'parcours-ab', de = (v, n) => String(+v.toFixed(n)).replace('.', ','), val = () => parseFloat(S.txt.replace(',', '.')) || 0;
+  function ask() { let t = ''; try { t = localStorage.getItem(KEY) || ''; } catch { } S.txt = S.D ? de(S.D, 2) : t; S.fresh = true; S.step = 'dist'; }
+  // Beim Zielen liegt man leicht 5 cm daneben. Je kürzer die Strecke, desto stärker wächst das über den Platz.
+  function quality(D) {
+    if (!(D >= .5 && D <= 200)) return ['', 'Miss die Strecke zwischen A und B mit dem Maßband und tippe sie ein.'];
+    const f = .05 * 20 / D, w = f >= 1 ? `${de(f, 1)} m` : `${Math.round(f * 100)} cm`, t = `5 cm daneben gezielt sind auf 20 m schon ${w}.`;
+    const e = S.kind === 'webxr' ? span() / D : 1;              // Android misst selbst in Metern: grobe Tippfehler fallen auf
+    if (e < .8 || e > 1.25) return ['bad', `Das Handy schätzt etwa ${de(span(), 1)} m. Stimmt deine Zahl?`];
+    return D < 5 ? ['bad', `Sehr kurz, das wird ungenau: ${t} Nimm möglichst 10 m oder mehr.`] : D < 10 ? ['mid', `Geht, aber länger ist besser: ${t}`] : ['ok', `Gute Strecke. ${t}`];
+  }
+  function key(c) {
+    if (S.fresh && c !== '⌫') S.txt = ''; S.fresh = false; let t = S.txt;
+    if (c === '⌫') t = t.slice(0, -1); else if (c === ',') { if (!t.includes(',')) t = (t || '0') + ','; } else if (!/,\d\d$/.test(t) && t.replace(/,.*/, '').length < (t.includes(',') ? 9 : 3)) t = (t === '0' ? '' : t) + c;
+    S.txt = t; dist();
+  }
+  function dist() { const D = val(), [c, t] = quality(D); $('arNum').textContent = (S.txt || '–') + ' m'; $('arNote').textContent = t; $('arNote').className = c; $('arOk').disabled = !(D >= .5 && D <= 200); }
+  function distOk() {
+    const D = val(); try { localStorage.setItem(KEY, S.txt); } catch { }
+    if (S.lb) { S.b = S.root.localToWorld(S.lb.clone()); S.a = S.root.localToWorld(S.la.clone()); S.lb = S.la.clone().add(S.lb.sub(S.la).setLength(D)); }     // Strecke berichtigt, Plan bleibt an A–B
+    else { S.la = new THREE.Vector3(0, 0, 0); S.lb = new THREE.Vector3(D, 0, 0); }                    // zu Beginn liegt die vordere Platzkante auf A–B
+    S.D = D; align(); S.root.visible = true; S.step = 'move'; ui();
+  }
+
+  /* ---------- Plan mit den Fingern legen ---------- */
+  // Abstände zwischen den Geräten dehnen, die Geräte selbst behalten ihre echte Größe
+  function spread() { const { W, H } = S.plan; for (const { o, g } of S.items) g.position.set(W / 2 + (o.x - W / 2) * S.s, 0, -(H / 2 + (o.y - H / 2) * S.s)); }
+  function ground(x, y) {                                      // Punkt am Boden unter dem Finger
+    const c = S.view(), r = $('arPad').getBoundingClientRect(), inv = c.projectionMatrix.clone().invert(), o = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld);
+    const d = new THREE.Vector3((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2, .5).applyMatrix4(inv).applyMatrix4(c.matrixWorld).sub(o).normalize(), t = (S.root.position.y - o.y) / d.y;
+    return d.y < -.03 && t > 0 && t < 60 * S.k ? o.addScaledVector(d, t) : null;
+  }
+  const moveText = () => say(`Ein Finger schiebt den Plan. Zwei Finger drehen ihn und ändern die Abstände: ${Math.round(S.s * 100)} %.`);
+  {
+    const pad = $('arPad'), pts = new Map(); let g = null;
+    const grab = () => { const p = [...pts.values()]; if (!p.length || !S || S.step !== 'move') { g = null; return; } const [a, b = a] = p; return { n: p.length, at: ground((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), len: Math.hypot(b[0] - a[0], b[1] - a[1]), ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
+    pad.onpointerdown = e => { if (pts.size > 1) return; try { pad.setPointerCapture(e.pointerId); } catch { } pts.set(e.pointerId, [e.clientX, e.clientY]); g = grab(); };
+    pad.onpointermove = e => {
+      if (!pts.has(e.pointerId) || !S || S.step !== 'move') return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+      const h = grab(), R = S.root; if (!g || !h || g.n !== h.n) { g = h; return; }
+      if (g.at && h.at) { R.position.x += h.at.x - g.at.x; R.position.z += h.at.z - g.at.z; }
+      if (h.n === 2 && g.len > 20 && h.len > 20) {
+        const { W, H } = S.plan; R.updateMatrixWorld(true); const mid = R.localToWorld(new THREE.Vector3(W / 2, 0, -H / 2)), P = h.at || mid, th = -Math.atan2(Math.sin(h.ang - g.ang), Math.cos(h.ang - g.ang));
+        const s = Math.min(1.5, Math.max(.5, S.s * h.len / g.len)), q = s / S.s; S.s = s; spread();
+        R.position.addScaledVector(mid.clone().sub(P), q - 1);                                            // was unter den Fingern liegt, bleibt dort
+        R.position.sub(P).applyAxisAngle(UP(), th).add(P); R.rotation.y += th; moveText();
+      }
+      R.updateMatrixWorld(true); g = h;
+    };
+    pad.onpointerup = pad.onpointercancel = e => { pts.delete(e.pointerId); g = grab(); };
+    for (const t of ['gesturestart', 'touchmove']) pad.addEventListener(t, e => e.preventDefault(), { passive: false });
+    pad.clear = () => { pts.clear(); g = null; };
+  }
+  function fixed() {                                           // Plan liegt: merken, wo A und B jetzt im Plan sind
+    S.root.updateMatrixWorld(true); S.la = S.root.worldToLocal(S.a.clone()); S.lb = S.root.worldToLocal(S.b.clone()); S.moved = null; S.step = 'go'; ui();
+  }
+  function reset() { S.la = new THREE.Vector3(0, 0, 0); S.lb = new THREE.Vector3(S.D, 0, 0); S.s = 1; spread(); align(); ui(); }
+
   const say = t => { $('arText').textContent = t; };
   function ui() {
-    const { step } = S, go = step === 'go', D = Math.hypot(S.plan.B[0] - S.plan.A[0], S.plan.B[1] - S.plan.A[1]);
-    $('arGo').hidden = !go; $('arPlace').hidden = go;
-    const m = D.toFixed(1).replace('.', ',');
-    if (step === 'A') { say('Geh zu Punkt A (rot). Halte das Handy aufrecht, ziele mit dem Ring auf A und tippe.'); $('arPlace').textContent = 'Punkt A setzen'; }
-    if (step === 'B') { say(`Geh langsam zu Punkt B (blau), ${m} m weiter. Dort wieder zielen und tippen.`); $('arPlace').textContent = 'Punkt B setzen'; }
+    const { step } = S, go = step === 'go', aim = /^(A|B|fixA|fixB)$/.test(step);
+    $('arGo').hidden = !go; $('arPlace').hidden = !aim; $('arDist').hidden = step !== 'dist'; $('arMove').hidden = $('arPad').hidden = step !== 'move'; $('arCross').hidden = !aim; S.box.visible = step === 'move'; $('arPad').clear();
+    if (step === 'A') { say('Such dir zwei feste Punkte, zum Beispiel Laterne und Pfosten. Ziele am Boden auf den ersten (A) und tippe.'); $('arPlace').textContent = 'Punkt A setzen'; }
+    if (step === 'B') { say(`Geh langsam zum zweiten Punkt (B)${S.D ? `, ${de(S.D, 2)} m weiter` : ', je weiter weg, desto genauer'}. Ziele am Boden darauf und tippe.`); $('arPlace').textContent = 'Punkt B setzen'; }
+    if (step === 'dist') { say('Wie weit sind A und B auseinander?'); dist(); }
+    if (step === 'move') { S.items.forEach(it => { it.lab.scale.setScalar(.6); it.solid.visible = !it.done; }); moveText(); }
     if (step === 'fixA' || step === 'fixB') { const n = step.slice(3); say(`Stell dich an Punkt ${n}, ziele darauf und tippe.`); $('arPlace').textContent = `Punkt ${n} neu setzen`; }
     if (go) pick(S.sel);
   }
@@ -86,7 +151,6 @@
     const p = it.g.getWorldPosition(new THREE.Vector3()), d = Math.hypot(p.x - S.cam.x, p.z - S.cam.z) / S.k, done = S.items.filter(i => i.done).length;
     let t = `${it.o.nums.join('/') || '•'} ${Models.TYPES[it.o.type].name}, ${d.toFixed(1).replace('.', ',')} m entfernt. ${done} von ${S.items.length} stehen.`;
     if (S.moved != null) t += ` Letzte Korrektur: ${Math.round(S.moved * 100)} cm.`;
-    else if (S.err != null && Math.abs(S.err) > .15) t += ` Achtung: Das Handy misst A–B um ${Math.round(Math.abs(S.err) * 100)} cm ${S.err > 0 ? 'länger' : 'kürzer'} als eingegeben.`;
     say(t);
   }
 
@@ -96,17 +160,19 @@
     $('arGhost').onclick = () => { S.ghost = !S.ghost; $('arGhost').textContent = S.ghost ? 'Geräte zeigen' : 'Nur Boden'; pick(S.sel); };
     $('arFixA').onclick = () => { S.step = 'fixA'; ui(); }; $('arFixB').onclick = () => { S.step = 'fixB'; ui(); };
     $('arAll').onclick = () => { S.step = 'A'; S.moved = null; S.root.visible = S.ca.visible = S.cb.visible = false; ui(); };
-    $('arEnd').onclick = stop;
+    $('arShift').onclick = () => { S.step = 'move'; ui(); }; $('arFix').onclick = fixed; $('arReset').onclick = reset; $('arLen').onclick = () => { fixed(); ask(); ui(); };
+    $('arOk').onclick = distOk; $('arKeys').onclick = e => { const b = e.target.closest('button'); if (b) key(b.textContent); };
+    $('arEnd').onclick = () => stop();                         // stop wird erst beim Start gesetzt
   }
   let stop = () => {};
-  const show = on => { document.body.classList.toggle('ar', on); $('arUi').hidden = !on; };
+  const show = on => { document.body.classList.toggle('ar', on); $('arUi').hidden = !on; if (on) $('toast').hidden = true; };
 
   /* ---------- Android: WebXR ---------- */
   async function startWebXR(plan) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local');
     const session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay'], optionalFeatures: ['anchors'], domOverlay: { root: $('arUi') } });
     show(true); const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .05, 120);
-    S = {}; begin(scene, plan, 'webxr'); await renderer.xr.setSession(session);
+    S = { view: () => renderer.xr.getCamera().cameras[0] || camera }; begin(scene, plan, 'webxr'); await renderer.xr.setSession(session);
     const viewer = await session.requestReferenceSpace('viewer'), src = await session.requestHitTestSource({ space: viewer });
     $('arUi').addEventListener('beforexrselect', e => e.preventDefault());
     let floor = null;
@@ -118,7 +184,7 @@
       const hit = frame.getHitTestResults(src)[0], pose = hit && hit.getPose(ref);
       if (pose) { // nur waagerechte Flächen
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion().copy(pose.transform.orientation));
-        S.ring.visible = up.y > .9 && S.step !== 'go'; if (up.y > .9) { S.ring.position.copy(pose.transform.position); floor = S.ring.position.y; }
+        S.ring.visible = up.y > .9 && !$('arPlace').hidden; if (up.y > .9) { S.ring.position.copy(pose.transform.position); floor = S.ring.position.y; }
       } else S.ring.visible = false;
       tick(); renderer.render(scene, camera);
     });
@@ -142,9 +208,9 @@
     show(true);
     const cv = document.createElement('canvas'); cv.id = 'arCanvas'; document.body.prepend(cv);
     const fit = () => { const r = Math.min(devicePixelRatio, 2); cv.width = innerWidth * r; cv.height = innerHeight * r; }; fit(); addEventListener('resize', fit);
-    const v = new THREE.Vector3(), o = new THREE.Vector3(); S = {};
-    stop = () => { XR8.stop(); XR8.clearCameraPipelineModules(); removeEventListener('resize', fit); cv.remove(); S = null; show(false); };
-    say('Kamera startet …'); $('arPlace').hidden = true; $('arGo').hidden = true;
+    const v = new THREE.Vector3(), o = new THREE.Vector3(); S = { view: () => XR8.Threejs.xrScene().camera };
+    stop = () => { XR8.stop(); XR8.clearCameraPipelineModules(); removeEventListener('resize', fit); cv.remove(); S = null; stop = () => {}; show(false); };
+    say('Kamera startet …'); for (const k of ['arPlace', 'arGo', 'arDist', 'arMove', 'arPad', 'arCross']) $(k).hidden = true;
     XR8.XrController.configure({ disableWorldTracking: false });
     XR8.addCameraPipelineModules([
       XR8.GlTextureRenderer.pipelineModule(), XR8.Threejs.pipelineModule(), XR8.XrController.pipelineModule(),
@@ -157,7 +223,7 @@
         onUpdate: () => {
           if (!S || !S.scene) return; const { camera } = XR8.Threejs.xrScene(); S.cam = camera.position;
           camera.getWorldDirection(v); o.copy(camera.position);          // Strahl durch die Bildmitte auf den Boden (y = 0)
-          const t = -o.y / v.y; S.ring.visible = S.step !== 'go' && v.y < -.15 && t > 0; if (S.ring.visible) S.ring.position.copy(o).addScaledVector(v, t);
+          const t = -o.y / v.y; S.ring.visible = !$('arPlace').hidden && v.y < -.15 && t > 0; if (S.ring.visible) S.ring.position.copy(o).addScaledVector(v, t);
           tick();
         },
         onCameraStatusChange: ({ status }) => { if (status === 'failed') { stop(); App.toast('Kein Zugriff auf die Kamera. Erlaube Kamera und Bewegungssensoren in den Safari-Einstellungen für diese Seite.'); } },

@@ -28,7 +28,9 @@ ul{list-style:none;padding:0}#list li{display:flex;gap:8px}#list li button:first
 body.ar>:not(#arUi):not(#arCanvas):not(#toast):not(script){visibility:hidden}body.ar{background:transparent}
 #arCanvas{position:fixed;inset:0;width:100vw;height:100dvh;z-index:20}
 #arUi{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
-#arUi button{pointer-events:auto}#arText{margin:0;background:#10402ae6;color:#fff;font-size:19px;font-weight:650;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+#arUi button{pointer-events:auto}#arPad{position:absolute;inset:0;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}#arText,#arBottom{position:relative}#arBottom .big{margin:4px 0 8px}
+#arNum{font-size:34px;font-weight:800;text-align:center;margin:0}#arNote{margin:2px 0 8px;padding:6px 10px;border-radius:8px;font-size:15px;background:var(--soft)}#arNote.bad{background:#ffd9d2;color:#7a0f00}#arNote.mid{background:#fff0c9}#arKeys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#arKeys button{font-size:22px;padding:4px}button:disabled{opacity:.45}
+#arText{margin:0;background:#10402ae6;color:#fff;font-size:19px;font-weight:650;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
 #arCross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #0008}
 #arBottom{padding:8px 12px calc(12px + env(safe-area-inset-bottom));background:#ffffffe8}#arPrev,#arNext{flex:0 0 64px;font-size:26px}#arDone.on{background:#cfe9d7}.small button{font-size:14px;padding:4px}#arEnd{width:100%}
 svg text{font-family:system-ui,sans-serif;font-weight:800;pointer-events:none}
