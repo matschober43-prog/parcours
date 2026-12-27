@@ -96,7 +96,8 @@
   function label(text, color = '#e4002b') {
     const T = window.THREE, c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d');
     x.fillStyle = color; x.beginPath(); x.arc(128, 128, 120, 0, 7); x.fill(); x.lineWidth = 10; x.strokeStyle = '#fff'; x.stroke();
-    x.fillStyle = '#fff'; x.font = `800 ${text.length > 4 ? 72 : text.length > 2 ? 96 : 140}px system-ui,Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 136);
+    x.fillStyle = '#fff'; const n = text.split('/'), rows = []; while (n.length) rows.push(n.splice(0, 2).join('/'));    // mehrfach gesprungene Geräte: zwei Nummern je Zeile
+    const long = Math.max(...rows.map(r => r.length)), fs = Math.min(long > 4 ? 76 : long > 2 ? 100 : 140, 190 / rows.length); x.font = `800 ${fs}px system-ui,Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; rows.forEach((r, i) => x.fillText(r, 128, 134 + (i - (rows.length - 1) / 2) * fs * .95));
     const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); s.scale.set(.6, .6, 1); s.renderOrder = 10; return s;
   }
 

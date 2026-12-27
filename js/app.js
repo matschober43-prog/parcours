@@ -110,15 +110,16 @@
   };
 
   /* ---------- Gerätesymbole ---------- */
-  function symbol(o, on, k = 1) {   // k: Vergrößerung der Schrift
+  function symbol(o, on, k = 1, lim = 1e3) {   // k: Vergrößerung der Schrift, lim: rechter Rand für das Schild
     const { L, W } = Models.size(o), col = on ? '#e0106a' : o.check ? '#a86400' : '#0068d6', g = el('g', { transform: `translate(${o.x} ${o.y}) rotate(${o.rot / deg})` });
     const st = { fill: 'none', stroke: col, 'stroke-width': .16, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }; let s0 = [-L / 2, 0];
     if (o.type === 'tunnel') { const l = Models.line(o); s0 = l[0]; g.append(el('polyline', { points: l.join(' '), ...st, 'stroke-width': .7, 'stroke-opacity': .45, 'stroke-linecap': 'butt' }), el('polyline', { points: l.join(' '), ...st })); }
     else { g.append(el('rect', { x: -L / 2, y: -W / 2, width: L, height: W, ...st, fill: col, 'fill-opacity': .25 })); if (o.type === 'slalom') for (let i = 0; i < 12; i++) g.append(el('circle', { cx: -3.3 + i * .6, cy: 0, r: .13, fill: col })); }
     g.append(el('path', { d: `M${s0[0] - 1.1} ${s0[1]}h.6m-.25-.25l.3.25-.3.25`, ...st, 'stroke-width': .12 }));
     g.append(el('rect', { x: -L / 2 - .7, y: -W / 2 - .7, width: L + 1.4, height: W + 1.4, fill: 'transparent' }));
-    const c = Math.cos(o.rot), s = Math.sin(o.rot), u = s0[0] - 1.7 * k, tx = o.x + u * c - s0[1] * s, ty = o.y + u * s + s0[1] * c, t = o.nums.join('/');
-    const G = el('g', {}, g); if (t) { const tw = (.95 + Math.max(0, t.length - 2) * .32) * k; G.append(el('rect', { x: tx - tw, y: ty - .85 * k, width: 2 * tw, height: 1.7 * k, rx: .85 * k, fill: col }), Object.assign(el('text', { x: tx, y: ty + .42 * k, 'font-size': 1.15 * k, 'text-anchor': 'middle', fill: '#fff' }), { textContent: t })); }
+    const c = Math.cos(o.rot), s = Math.sin(o.rot), rows = []; for (let i = 0; i < o.nums.length; i += 2) rows.push(o.nums.slice(i, i + 2).join('/'));    // höchstens zwei Nummern je Zeile
+    const tw = (.95 + Math.max(0, Math.max(0, ...rows.map(r => r.length)) - 2) * .32) * k, th = (.3 + rows.length * 1.1) * k + .3 * k * (rows.length < 2), u = s0[0] - .75 * k - Math.abs(c) * tw - Math.abs(s) * th / 2, tx = Math.min(lim + 1 - tw, Math.max(tw - 1, o.x + u * c - s0[1] * s)), ty = o.y + u * s + s0[1] * c;
+    const G = el('g', {}, g); if (rows.length) G.append(el('rect', { x: tx - tw, y: ty - th / 2, width: 2 * tw, height: th, rx: .85 * k, fill: col }), ...rows.map((t, i) => Object.assign(el('text', { x: tx, y: ty + (.42 + (i - (rows.length - 1) / 2) * 1.1) * k, 'font-size': 1.15 * k, 'text-anchor': 'middle', fill: '#fff' }), { textContent: t })));
     return G;
   }
 
@@ -128,7 +129,7 @@
     const k = Math.max(.45, Math.min(1, vb[2] / 40)), kids = [el('rect', { width: C.w, height: C.h, fill: '#fff' })];
     if (C.img) kids.push(el('image', { href: C.img, width: C.w, height: C.h, preserveAspectRatio: 'none', opacity: .75 }));
     else for (let i = 0; i <= Math.max(C.w, C.h); i += 5) { if (i <= C.w) kids.push(el('path', { d: `M${i} 0V${C.h}`, stroke: '#d3dbe4', 'stroke-width': .05 })); if (i <= C.h) kids.push(el('path', { d: `M0 ${i}H${C.w}`, stroke: '#d3dbe4', 'stroke-width': .05 })); }
-    C.obs.forEach((o, i) => { const g = symbol(o, i === sel, k); g.dataset.i = i; kids.push(g); });
+    C.obs.forEach((o, i) => { const g = symbol(o, i === sel, k, C.w); g.dataset.i = i; kids.push(g); });
     const o = C.obs[sel];
     if (o && o.type === 'tunnel') { const l = Models.line(o), c = Math.cos(o.rot), n = Math.sin(o.rot); [0, 3, 6].forEach(j => kids.push(Object.assign(el('circle', { cx: o.x + l[j][0] * c - l[j][1] * n, cy: o.y + l[j][0] * n + l[j][1] * c, r: .8 * k, fill: '#fff', stroke: '#e0106a', 'stroke-width': .2 }), { _h: j }))); }
     s.replaceChildren(...kids); panel();
@@ -177,7 +178,7 @@
     const kids = [row(t, n)], turn = d => edit(() => { o.rot += d * deg; });
     kids.push(row(btn('↺ 5°', turn(-5)), btn('5° ↻', turn(5)), btn('Umdrehen', edit(() => { if (o.line) o.line = o.line.slice().reverse().map(p => [-p[0], -p[1]]); o.rot += Math.PI; }))));
     if (o.type === 'tunnel') { const h = document.createElement('p'); h.className = 'hint'; h.textContent = `Länge ${de(len(o))} m. Zieh die drei weißen Punkte, um den Tunnel zu formen.`; kids.push(h); }
-    if (o.unknown) { const h = document.createElement('p'); h.className = 'warn'; h.textContent = 'Hier steht eine Nummer, aber das Gerät wurde nicht erkannt. Wähle es aus und zieh es an seinen Platz.'; kids.unshift(h); }
+    if (o.unknown) { const h = document.createElement('p'); h.className = 'warn'; h.textContent = o.nums.length > 1 ? 'Diese Nummern stehen dicht beieinander und gehören vermutlich zu einer Hürde, die mehrfach gesprungen wird. Zieh sie an ihren Platz und dreh sie passend.' : 'Hier steht eine Nummer, aber das Gerät wurde nicht erkannt. Wähle es aus und zieh es an seinen Platz.'; kids.unshift(h); }
     kids.push(row(btn('Löschen', () => { mark(); C.obs.splice(sel, 1); sel = -1; save(); drawPlan(); }, 'del'), btn(o.check ? 'Stimmt so' : 'Fertig', () => { delete o.check; save(); sel = -1; drawPlan(); }, 'btn')));
     P.replaceChildren(...kids);
   }

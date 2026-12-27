@@ -184,6 +184,18 @@
     return { w, h, dark: line, ink, min, gray };
   }
 
+  // Zweite Karte für blass gezeichnete Pläne: hier zählen auch schwache Linien voll
+  function pale(img, m) {
+    const { data } = img, { w, h, min } = m, n = w * h, line = new Float32Array(n), ink = new Float32Array(n), D = 4;
+    for (let y = D; y < h - D; y++) for (let x = D; x < w - D; x++) {
+      const i = y * w + x; if (min[i] > 238) continue; let best = 0;
+      for (const d of [D, D * w, 3 * w + 3, 3 * w - 3]) for (let c = 0; c < 3; c++) { const v = data[i * 4 + c], q = Math.min(data[(i + d) * 4 + c], data[(i - d) * 4 + c]) - v; if (q > best) best = q; }
+      line[i] = clamp((best - 10) / 25, 0, 1);
+    }
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; ink[i] = Math.max(line[i], line[i - 1], line[i + 1], line[i - w], line[i + w]); }
+    return { ...m, dark: line, ink };
+  }
+
   /* ---------- Nummernkreise ---------- */
 
   // Sucht runde oder eckige Nummernmarken. Die Größe ist je nach Plan verschieden, aber innerhalb eines Plans gleich.
@@ -444,6 +456,7 @@
 
   /* ---------- Alles zusammen ---------- */
 
+  const PALE = { min: .6 };
   const RUN_ALONG = { steg: 1, wand: 1, wippe: 1, slalom: 1 };   // Laufrichtung entlang der langen Achse
 
   function detect(img, wm, hm, glyph) {
@@ -477,6 +490,20 @@
     const got = []; for (const o of duel) if (!got.some(g => Math.hypot(g.x - o.x, g.y - o.y) < 1.0 * PPM)) got.push(o);
     obs.push(...got);
 
+    // Stehen mehrere Nummern ohne Gerät da, sind die Hürden vermutlich blass gezeichnet: dort noch einmal genauer hinsehen
+    const gap = (c, o) => { if (o.line) return Math.min(...o.line.map(p => Math.hypot(p[0] - c.x, p[1] - c.y))) / PPM; const co = Math.cos(o.a), s = Math.sin(o.a), u = clamp((c.x - o.x) * co + (c.y - o.y) * s, -o.L / 2 * PPM, o.L / 2 * PPM); return Math.hypot(o.x + u * co - c.x, o.y + u * s - c.y) / PPM; };
+    const lone = () => cs.filter(c => !obs.some(o => gap(c, o) < 1.3));
+    let alone = lone();
+    if (alone.length > 2) {
+      const soft = { ...jump, min: PALE.min }, m2 = pale(img, m), free = o => obs.every(q => q.line ? gap(o, q) > .5 : Math.hypot(q.x - o.x, q.y - o.y) > 1.2 * PPM);
+      const side = o => { const f = g => med([.68, .76, .82, .88, .94].map(u => thick(o, g * u))), k = med([-.45, -.35, -.25, .25, .35, .45].map(u => thick(o, u))), a = f(1), b = f(-1); return Math.min(a, b) < 3 ? 0 : Math.min(a, b) - k; };
+      const weak = findShape(m2, soft, taken, o => alone.some(c => gap(c, o) < 1.6) && free(o) && (o.wing = side(o)) >= 1).sort((a, b) => b.s - a.s);
+      // wieder gilt: alle Hürden eines Plans haben dieselbe Farbe
+      const best = weak.slice(0, Math.max(3, Math.ceil(weak.length * .5))), T = best.map(tint), t = T.length && [0, 1, 2].map(k => med(T.map(q => q[k])));
+      const add = []; for (const o of weak) if (Math.max(...tint(o).map((q, k) => Math.abs(q - t[k]))) <= 40 && !add.some(q => Math.hypot(q.x - o.x, q.y - o.y) < 1.2 * PPM)) add.push({ ...o, pale: true });
+      obs.push(...add);
+    }
+
     // Nummern zuordnen: Abstand vom Kreis zum Gerät, bei langen Geräten zum Eingang
     const ends = o => {
       if (o.line) return [o.line[0], o.line[o.line.length - 1]];
@@ -503,7 +530,7 @@
     const res = [];
     for (const o of obs) {
       if (!o.nums.length) { if (o.type === 'tunnel' ? o.wid === undefined || o.len < 2.5 || o.len > 6.6 : o.s < (RUN_ALONG[o.type] ? .7 : .9)) continue; }   // Logos und Zufallstreffer
-      const c = o.nums.sort((a, b) => a.n - b.n)[0], r = { type: o.type, s: o.s, wing: o.wing, nums: o.nums.map(x => x.n), check: !c || o.nums.some(x => !x.sure) || (!o.line && o.s < (o.type === 'weit' ? .6 : .88)) };
+      const c = o.nums.sort((a, b) => a.n - b.n)[0], r = { type: o.type, s: o.s, wing: o.wing, nums: o.nums.map(x => x.n), check: !c || o.nums.some(x => !x.sure) || (!o.line && o.s < (o.type === 'weit' ? .6 : o.pale ? .72 : .88)) };
       if (o.line) {
         let l = o.line; if (c && Math.hypot(l[0][0] - c.x, l[0][1] - c.y) > Math.hypot(l[6][0] - c.x, l[6][1] - c.y)) l = l.slice().reverse();
         r.x = (l[0][0] + l[6][0]) / 2 / PPM; r.y = (l[0][1] + l[6][1]) / 2 / PPM; r.rot = Math.atan2(l[6][1] - l[0][1], l[6][0] - l[0][0]);
@@ -515,7 +542,21 @@
       }
       res.push(r);
     }
-    for (const c of open) res.push({ type: 'huerde', nums: [c.n], x: c.x / PPM, y: c.y / PPM, rot: 0, check: true, unknown: true });
+    // Nummern ohne erkanntes Gerät: Zwischen zwei Hürden liegen immer ein paar Meter. Stehen mehrere Nummern dicht beieinander,
+    // gehören sie zu einer Hürde, die mehrfach gesprungen wird. Direkt aufeinanderfolgende Nummern können nicht dieselbe Hürde sein.
+    let grp = open.map(c => [c]);
+    for (;;) {
+      let best = null;
+      for (let i = 0; i < grp.length; i++) for (let j = i + 1; j < grp.length; j++) {
+        let far = 0, next = false; for (const a of grp[i]) for (const b of grp[j]) { far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y) / PPM); if (Math.abs(a.n - b.n) === 1) next = true; }
+        if (!next && far < 2.6 && (!best || far < best.far)) best = { far, i, j };
+      }
+      if (!best) break; grp[best.i].push(...grp[best.j]); grp.splice(best.j, 1);
+    }
+    for (const g of grp) {
+      g.sort((a, b) => a.n - b.n); const x = g.reduce((t, c) => t + c.x, 0) / g.length, y = g.reduce((t, c) => t + c.y, 0) / g.length;
+      res.push({ type: 'huerde', nums: g.map(c => c.n), x: x / PPM, y: y / PPM, rot: g.length > 1 ? Math.atan2(y - g[0].y, x - g[0].x) : 0, check: true, unknown: true });
+    }
     res.sort((a, b) => (a.nums[0] || 99) - (b.nums[0] || 99));
     return { obs: res, circles: cs.map(c => ({ n: c.n, x: c.x / PPM, y: c.y / PPM, fit: c.fit, sure: c.sure })) };
   }
