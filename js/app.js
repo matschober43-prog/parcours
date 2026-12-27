@@ -20,7 +20,7 @@
   // Sportart: gilt für neue Pläne und die Liste auf der Startseite; jeder Plan merkt sich seine eigene
   let sport = localStorage.getItem('parcours-sport') === 'rally' ? 'rally' : 'agility';
   let klasse = Rally.CLASSES[localStorage.getItem('parcours-klasse')] ? localStorage.getItem('parcours-klasse') : 'B';
-  const HINT = { agility: $('upHint').textContent, rally: 'Bild, Screenshot, Foto oder PDF. Dein Plan liegt dann als Vorlage auf dem Feld und du setzt die Schilder darauf. Automatisch gelesen werden Rally-Pläne noch nicht. Dein Plan bleibt auf diesem Gerät.' };
+  const HINT = { agility: $('upHint').textContent, rally: 'Am besten das PDF, sonst Bild, Screenshot oder Foto. Schilder, Stationen, Start und Ziel werden gelesen. Wichtig ist, dass die Tabelle unter dem Feld mit drauf ist. Dein Plan bleibt auf diesem Gerät.' };
   const pick = s => {
     sport = s; localStorage.setItem('parcours-sport', s); for (const b of $('sports').children) b.setAttribute('aria-pressed', b.dataset.s === s);
     $('classes').hidden = s !== 'rally'; $('orig').hidden = s !== 'rally'; $('test').hidden = s === 'rally'; $('upHint').textContent = HINT[s]; for (const b of $('classes').children) b.setAttribute('aria-pressed', b.dataset.k === klasse); list();
@@ -44,7 +44,7 @@
   function open(c) { C = c; undo = []; sel = -1; vb = null; $('undo').hidden = true; $('title').value = c.name; go('plan'); }
   function create(o) {
     const w = o.w, h = o.h;
-    open({ sport, ...(sport === 'rally' && { klasse }), id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
+    open({ sport, ...(sport === 'rally' && { klasse: o.klasse || klasse }), id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
   }
   $('title').onchange = e => { C.name = e.target.value.trim() || 'Plan'; e.target.value = C.name; save(); };
 
@@ -86,19 +86,22 @@
   async function load(f) {
     try {
       await busy(async () => {
-        const cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true });
+        const cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true }), extra = {};
         if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
           await reader();
-          const p = await (await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise).getPage(1), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 1800 / Math.max(v0.width, v0.height) });
+          const p = await (await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise).getPage(1), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: (sport === 'rally' ? 2600 : 1800) / Math.max(v0.width, v0.height) });
           cv.width = v.width; cv.height = v.height; await p.render({ canvasContext: x, viewport: v }).promise;
+          if (sport === 'rally') { extra.text = await RallyRead.words(p, v.scale); extra.pics = await RallyRead.pics(p, v.scale); }
         } else {
           const im = new Image(), u = URL.createObjectURL(f); im.src = u; await im.decode(); URL.revokeObjectURL(u);
-          const k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight)); cv.width = im.naturalWidth * k; cv.height = im.naturalHeight * k; x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height);
+          const big = Math.max(im.naturalWidth, im.naturalHeight), k = sport === 'rally' ? Math.min(2.5, 2600 / big) : Math.min(1, 2200 / big); cv.width = im.naturalWidth * k; cv.height = im.naturalHeight * k; x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height);
         }
         src = { data: x.getImageData(0, 0, cv.width, cv.height), url: cv.toDataURL('image/jpeg', .85), name: f.name.replace(/\.[^.]+$/, '') };
+        if (sport === 'rally') { const r = RallyRead.run(src.data, extra); if (r && r.obs.length && r.obs.filter(o => o.check).length + r.miss.length < r.obs.length * .4) { const f = r.f; quad = [[f.x0, f.y0], [f.x1, f.y0], [f.x1, f.y1], [f.x0, f.y1]]; $('fw').value = f.w; $('fh').value = f.h; $('frameGo').textContent = 'Schilder erkennen'; signs(r); return; } }                       // sonst: Ecken von Hand
         const w = cv.width, h = cv.height, q = Detect.findFrame(src.data), box = q ? null : Detect.contentBox(src.data), s = q ? Detect.guessSize(src.data, q, glyph) : box;
         quad = q || (box && box.q) || [[w * .05, h * .08], [w * .95, h * .08], [w * .95, h * .92], [w * .05, h * .92]];
-        $('frameGo').textContent = sport === 'rally' ? 'Plan übernehmen' : 'Geräte erkennen'; $('fw').value = s ? s.w : ''; $('fh').value = s ? s.h : '';
+        $('frameGo').textContent = sport === 'rally' ? 'Schilder erkennen' : 'Geräte erkennen'; $('fw').value = s ? s.w : ''; $('fh').value = s ? s.h : '';
+        if (sport === 'rally') { $('fw').value = 30; $('fh').value = 20; C = null; go('frame'); toast('Das Feld habe ich nicht sicher gefunden. Zieh die vier Punkte auf die Ecken des Feldes, nicht der Tabelle, und prüfe die Größe.'); return; }
         if (!s) { C = null; go('frame'); toast('Feld nicht automatisch gefunden. Zieh die vier Punkte auf die Ecken. Die Größe kannst du eintragen oder leer lassen.'); return; }
         recognize(s.w, s.h, q ? s.est && `Keine Meterzahlen gelesen, ich nehme ${s.w} × ${s.h} m an.` : `Kein Feldrand gefunden, ich nehme ${s.w} × ${s.h} m an, Sicherheitsabstand inklusive.`);
       });
@@ -110,12 +113,19 @@
     k.fillStyle = '#000'; k.fillRect(0, 0, B, B); k.fillStyle = '#fff'; k.font = `${12.2 * z * 4}px Arial,Helvetica,sans-serif`; k.textAlign = 'center'; k.fillText(n, S * 2, S * 2 + 4.4 * z * 4);
     const a = k.getImageData(0, 0, B, B).data, o = []; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let v = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) v += a[((y * 4 + j) * B + x * 4 + i) * 4]; o.push(v); } return o;
   }
+  function signs(r, note) {        // gelesener Rally-Plan
+    const cv = document.createElement('canvas'); cv.width = r.F.width; cv.height = r.F.height; cv.getContext('2d').putImageData(new ImageData(r.F.data, cv.width, cv.height), 0, 0);
+    create({ w: r.f.w, h: r.f.h, img: cv.toDataURL('image/jpeg', .72), obs: r.obs, name: src.name, ...(r.obs.length && { klasse: r.klasse }) }); src.id = C.id; render();
+    const n = r.obs.filter(o => o.nums.length).length, c = r.obs.filter(o => o.check).length, m = r.miss, lack = ['start', 'ziel'].filter(k => !r.obs.some(o => o.code === k)).map(k => k === 'start' ? 'Start' : 'Ziel');
+    toast((note && !n ? note + ' ' : '') + (n ? `${n} Schilder erkannt, ${Rally.CLASSES[r.klasse].name}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + (c ? ` ${c} davon bitte prüfen (gelb).` : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Schilder gelesen. Ist die Tabelle mit Station und Schildnummer auf dem Bild? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.'));
+  }
   function recognize(w, h, note) {
+    if (sport === 'rally') { const q = RallyRead.straighten(src.data, quad, w, h); signs(RallyRead.run(q.im, { f: q.f }), note); return; }
     const W = Math.round(w * Detect.PPM), H = Math.round(h * Detect.PPM), im = Detect.warp(src.data, quad, W, H), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    cv.getContext('2d').putImageData(new ImageData(im.data, W, H), 0, 0); const url = cv.toDataURL('image/jpeg', .72), r = sport === 'rally' ? { obs: [] } : Detect.detect(im, w, h, glyph);
+    cv.getContext('2d').putImageData(new ImageData(im.data, W, H), 0, 0); const url = cv.toDataURL('image/jpeg', .72), r = Detect.detect(im, w, h, glyph);
     const obs = r.obs.map(o => ({ type: o.type, nums: o.nums, x: o.x, y: o.y, rot: o.rot, line: o.line, check: o.check || undefined, unknown: o.unknown }));
     create({ w, h, img: url, obs, name: src.name });
-    src.id = C.id; render(); if (sport === 'rally') { toast((note ? note + ' Falls das nicht stimmt, tippe auf „Feldgröße stimmt nicht“. ' : '') + 'Der Plan liegt als Vorlage auf dem Feld. Setze jetzt die Schilder darauf.'); return; }
+    src.id = C.id; render();
     const c = obs.filter(o => o.check).length; toast((note ? note + ' Falls das nicht stimmt, tippe auf „Feldgröße stimmt nicht“. ' : '') + (obs.length ? `${obs.length} Geräte erkannt.` + (c ? ` ${c} davon bitte prüfen (gelb).` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Geräte erkannt. Setze sie mit „Gerät hinzufügen“.'));
   }
 
@@ -128,7 +138,7 @@
   $('frameGo').onclick = async () => {
     if (!$('fw').value && !$('fh').value) {
       const s = await busy(async () => Detect.guessSize(src.data, quad, glyph)).catch(() => null);
-      if (s) { $('fw').value = s.w; $('fh').value = s.h; toast(`Vermutlich ${de(s.w)} × ${de(s.h)} m. Wenn das stimmt, tippe noch einmal auf „Geräte erkennen“.`); } else toast('Gib Breite und Tiefe des Feldes in Metern ein.');
+      if (s) { $('fw').value = s.w; $('fh').value = s.h; toast(`Vermutlich ${de(s.w)} × ${de(s.h)} m. Wenn das stimmt, tippe noch einmal auf „${$('frameGo').textContent}“.`); } else toast('Gib Breite und Tiefe des Feldes in Metern ein.');
       return;
     }
     const w = num($('fw').value), h = num($('fh').value); if (!(w >= 5 && w <= 100 && h >= 5 && h <= 100)) { toast('Gib Breite und Tiefe des Feldes in Metern ein.'); return; }

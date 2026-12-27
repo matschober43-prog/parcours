@@ -586,5 +586,5 @@
     return { obs, alone: lone().length, weak: obs.some(o => o.pale) };
   }
 
-  root.Detect = { PPM, warp, homography, findFrame, contentBox, guessSize, detect };
+  root.Detect = { PPM, warp, homography, findFrame, contentBox, guessSize, detect, hungarian };
 })(typeof window !== 'undefined' ? window : self);
