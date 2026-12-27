@@ -78,9 +78,10 @@
   /* ---------- Rahmen und Maßstab ---------- */
 
   // Sucht den rechteckigen Rahmen des Feldes. Liefert vier Ecken oder null.
-  function findFrame(img) {
+  function findFrame(img) { return frameAt(img, 185) || frameAt(img, 215) || frameAt(img, 235); }     // blasse Rahmen erst, wenn kein kräftiger da ist
+  function frameAt(img, lim) {
     const { data, width: w, height: h } = img, at = (x, y) => {
-      const o = (y * w + x) * 4; return Math.min(data[o], data[o + 1], data[o + 2]) < 185;
+      const o = (y * w + x) * 4; return Math.min(data[o], data[o + 1], data[o + 2]) < lim;
     };
     const run = (n, f) => { let best = 0, cur = 0, gap = 0; for (let i = 0; i < n; i++) { if (f(i)) { cur += gap + 1; gap = 0; best = Math.max(best, cur); } else if (++gap > 2) { cur = 0; gap = 0; } } return best; };
     const rows = [], cols = [];
@@ -188,8 +189,9 @@
   function pale(img, m) {
     const { data } = img, { w, h, min } = m, n = w * h, line = new Float32Array(n), ink = new Float32Array(n), D = 4;
     for (let y = D; y < h - D; y++) for (let x = D; x < w - D; x++) {
-      const i = y * w + x; if (min[i] > 238) continue; let best = 0;
+      const i = y * w + x; if (min[i] > 232) continue; let best = 0;
       for (const d of [D, D * w, 3 * w + 3, 3 * w - 3]) for (let c = 0; c < 3; c++) { const v = data[i * 4 + c], q = Math.min(data[(i + d) * 4 + c], data[(i - d) * 4 + c]) - v; if (q > best) best = q; }
+      for (const d of [3, -3, 3 * w, -3 * w]) for (let c = 0; c < 3; c++) best = Math.max(best, data[(i + d) * 4 + c] - data[i * 4 + c]);      // auch der Rand gefüllter Flächen ohne Umriss
       line[i] = clamp((best - 10) / 25, 0, 1);
     }
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; ink[i] = Math.max(line[i], line[i - 1], line[i + 1], line[i - w], line[i + w]); }
@@ -327,7 +329,7 @@
     const score = (cx, cy, P, N, full) => {
       let s = 0, c = 0; const k = P.length / 2, early = Math.min(10, k);
       for (let i = 0; i < k; i++) { const v = val(cx, cy, P[i * 2], P[i * 2 + 1]); if (v < 0) c++; else s += v; if (!full && i === early - 1 && s < (early - c) * minP) return -1; }
-      if (c > k * .4) return -1; s = s / (k - c) - .12 * c / k; let t = 0, e = 0; const q = N.length / 2;
+      if (c > k * (sh.hid || .4)) return -1; s = s / (k - c) - .12 * c / k; let t = 0, e = 0; const q = N.length / 2;
       for (let i = 0; i < q; i++) { const v = val(cx, cy, N[i * 2], N[i * 2 + 1]); if (v < 0) e++; else t += v; }
       return e > q * .3 ? -1 : s - t / (q - e);
     };
@@ -456,53 +458,16 @@
 
   /* ---------- Alles zusammen ---------- */
 
-  const PALE = { min: .6 };
+  const PALE = { min: .6, jump: .62, lead: .05, hid: .15 };
   const RUN_ALONG = { steg: 1, wand: 1, wippe: 1, slalom: 1 };   // Laufrichtung entlang der langen Achse
 
   function detect(img, wm, hm, glyph) {
     const m = prepare(img); let cs = circles(m, 9, 19);
     if (cs.length) cs = readNumbers(m, cs, glyph);
-    const taken = new Uint8Array(m.w * m.h);
-    for (const c of cs) { const R = Math.ceil(c.r * (c.sq ? 1.3 : 1) + 1); for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (c.sq ? Math.max(Math.abs(x), Math.abs(y)) <= c.r + 1 : x * x + y * y <= R * R) { const X = c.x + x, Y = c.y + y; if (X >= 0 && Y >= 0 && X < m.w && Y < m.h) taken[Y * m.w + X] = 2; } }
-    let obs = [];
-    // Erst die großen Geräte, dann Weitsprung; Mauer, Reifen und Hürde treten gegeneinander an
-    const small = ['mauer', 'reifen', 'huerde'];
-    for (const sh of SHAPES) if (!small.includes(sh.type)) for (const o of findShape(m, sh, taken)) { obs.push(o); paint(m, o, taken, sh.type === 'weit' ? .3 : .04); }
-    obs = obs.concat(tunnels(m, obs.filter(o => o.type === 'steg' || o.type === 'wand' || o.type === 'wippe'), cs));
-    for (const o of obs) if (o.line) for (let i = 1; i < o.line.length; i++) {     // Fläche der Tunnel sperren
-      const [x0, y0] = o.line[i - 1], [x1, y1] = o.line[i], L = Math.hypot(x1 - x0, y1 - y0);
-      paint(m, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, a: Math.atan2(y1 - y0, x1 - x0), L: L / PPM, W: .66 }, taken, .08);
-    }
-    // Hürden haben an beiden Enden dickere Ausleger, ein Stück Laufweg nicht
-    const thick = (o, u) => { const c = Math.cos(o.a), s = Math.sin(o.a); let a = 9, b = -9; for (let v = -5; v <= 5; v++) { const x = o.x + u * PPM * c - v * s, y = o.y + u * PPM * s + v * c; if (px(m, m.dark, x, y) > .35 || px(m, m.min, x, y) < 200) { a = Math.min(a, v); b = Math.max(b, v); } } return b < a ? 0 : b - a + 1; };
-    const med = v => v.sort((x, y) => x - y)[v.length >> 1];
-    const wings = o => { const f = g => med([.66, .74, .8, .86, .94].map(u => thick(o, g * u))), k = med([-.45, -.35, -.25, .25, .35, .45].map(u => thick(o, u))); const g = Math.min(f(1), f(-1)); return g < 3 ? 0 : g - k; };
-    // Alle Hürden eines Plans sind in derselben Farbe gezeichnet: wer deutlich dünnere oder andersfarbige Ausleger hat, ist ein Stück Laufweg
-    const tint = o => { const l = [], c = Math.cos(o.a), s = Math.sin(o.a); for (const g of [1, -1]) for (const u of [.68, .74, .8, .86, .92]) for (let v = -3; v <= 3; v++) { const x = Math.round(o.x + g * u * PPM * c - v * s), y = Math.round(o.y + g * u * PPM * s + v * c), i = (y * m.w + x) * 4; if (x < 0 || y < 0 || x >= m.w || y >= m.h) continue; l.push([m.gray[i / 4], i]); } l.sort((a, b) => a[0] - b[0]); const q = l.slice(0, 12); return [0, 1, 2].map(k => q.reduce((t, e) => t + img.data[e[1] + k], 0) / (q.length || 1)); };   // Farbe der dunkelsten Punkte
-    let ref = null; const like = o => !ref || (o.wing >= ref.w * .5 && Math.max(...tint(o).map((q, k) => Math.abs(q - ref.t[k]))) <= 70);
-    const jump = SHAPES.find(q => q.type === 'huerde'), find = () => findShape(m, jump, taken, o => (o.wing = wings(o)) >= 1 && like(o)).sort((a, b) => b.s - a.s);
-    let hs = find();
-    if (hs.length > 4) {
-      const best = hs.slice(0, Math.max(4, Math.ceil(hs.length * .5))), T = best.map(tint); ref = { w: med(best.map(o => o.wing)), t: [0, 1, 2].map(k => med(T.map(t => t[k]))) };
-      if (!hs.every(like)) hs = find();
-    }
-    const duel = SHAPES.filter(q => q.type === 'mauer' || q.type === 'reifen').flatMap(sh => findShape(m, sh, taken)).concat(hs).map(o => ({ ...o, rel: o.s - (o.type === 'huerde' ? 0 : .02) })).sort((a, b) => b.rel - a.rel);
-    const got = []; for (const o of duel) if (!got.some(g => Math.hypot(g.x - o.x, g.y - o.y) < 1.0 * PPM)) got.push(o);
-    obs.push(...got);
-
-    // Stehen mehrere Nummern ohne Gerät da, sind die Hürden vermutlich blass gezeichnet: dort noch einmal genauer hinsehen
-    const gap = (c, o) => { if (o.line) return Math.min(...o.line.map(p => Math.hypot(p[0] - c.x, p[1] - c.y))) / PPM; const co = Math.cos(o.a), s = Math.sin(o.a), u = clamp((c.x - o.x) * co + (c.y - o.y) * s, -o.L / 2 * PPM, o.L / 2 * PPM); return Math.hypot(o.x + u * co - c.x, o.y + u * s - c.y) / PPM; };
-    const lone = () => cs.filter(c => !obs.some(o => gap(c, o) < 1.3));
-    let alone = lone();
-    if (alone.length > 2) {
-      const soft = { ...jump, min: PALE.min }, m2 = pale(img, m), free = o => obs.every(q => q.line ? gap(o, q) > .5 : Math.hypot(q.x - o.x, q.y - o.y) > 1.2 * PPM);
-      const side = o => { const f = g => med([.68, .76, .82, .88, .94].map(u => thick(o, g * u))), k = med([-.45, -.35, -.25, .25, .35, .45].map(u => thick(o, u))), a = f(1), b = f(-1); return Math.min(a, b) < 3 ? 0 : Math.min(a, b) - k; };
-      const weak = findShape(m2, soft, taken, o => alone.some(c => gap(c, o) < 1.6) && free(o) && (o.wing = side(o)) >= 1).sort((a, b) => b.s - a.s);
-      // wieder gilt: alle Hürden eines Plans haben dieselbe Farbe
-      const best = weak.slice(0, Math.max(3, Math.ceil(weak.length * .5))), T = best.map(tint), t = T.length && [0, 1, 2].map(k => med(T.map(q => q[k])));
-      const add = []; for (const o of weak) if (Math.max(...tint(o).map((q, k) => Math.abs(q - t[k]))) <= 40 && !add.some(q => Math.hypot(q.x - o.x, q.y - o.y) < 1.2 * PPM)) add.push({ ...o, pale: true });
-      obs.push(...add);
-    }
+    // Blässe-Korrektur: Bleiben Nummern ohne Gerät, wird mit angehobenem Kontrast noch einmal gesucht. Es zählt, was mehr Nummern erklärt.
+    let run = devices(img, m, cs, null);
+    if (run.alone > 2 || run.weak) { const b = devices(img, m, cs, pale(img, m), run.obs.filter(o => !o.pale)); if (b.alone <= run.alone) run = b; }
+    let obs = run.obs;
 
     // Nummern zuordnen: Abstand vom Kreis zum Gerät, bei langen Geräten zum Eingang
     const ends = o => {
@@ -559,6 +524,66 @@
     }
     res.sort((a, b) => (a.nums[0] || 99) - (b.nums[0] || 99));
     return { obs: res, circles: cs.map(c => ({ n: c.n, x: c.x / PPM, y: c.y / PPM, fit: c.fit, sure: c.sure })) };
+  }
+
+  // Sucht alle Geräte. soft: Karte mit angehobenem Kontrast für blasse Pläne
+  function devices(img, m, cs, soft, first = []) {
+    const taken = new Uint8Array(m.w * m.h), map = soft || m;
+    for (const c of cs) { const R = Math.ceil(c.r * (c.sq ? 1.3 : 1) + (soft ? 3 : 1)); for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (c.sq ? Math.max(Math.abs(x), Math.abs(y)) <= c.r + (soft ? 3 : 1) : x * x + y * y <= R * R) { const X = c.x + x, Y = c.y + y; if (X >= 0 && Y >= 0 && X < m.w && Y < m.h) taken[Y * m.w + X] = 2; } }
+    let obs = [];
+    const gap = (c, o) => { if (o.line) return Math.min(...o.line.map(p => Math.hypot(p[0] - c.x, p[1] - c.y))) / PPM; const co = Math.cos(o.a), s = Math.sin(o.a), u = clamp((c.x - o.x) * co + (c.y - o.y) * s, -o.L / 2 * PPM, o.L / 2 * PPM); return Math.hypot(o.x + u * co - c.x, o.y + u * s - c.y) / PPM; };
+    // Im angehobenen Bild sind auch Flächen dunkel: die Mitte der Wippenenden zählt dort nicht als Fehler
+    const lift = sh => ({ ...sh, hid: PALE.hid, min: { steg: .78, wand: .78, slalom: .87, weit: .7 }[sh.type] || .8, n: sh.type === 'wippe' ? sh.n.filter(([u]) => Math.abs(u) < 1 || Math.abs(u) > 1.9).concat(quad([1.2, 1.6], [.37])) : sh.n });
+    const near = o => cs.some(c => gap(c, o) < 1.8);     // im angehobenen Bild zählen nur Geräte mit einer Nummer daneben
+    // Hürden haben an beiden Enden dickere Ausleger, ein Stück Laufweg nicht
+    const thick = (o, u) => { const c = Math.cos(o.a), s = Math.sin(o.a); let a = 9, b = -9; for (let v = -5; v <= 5; v++) { const x = o.x + u * PPM * c - v * s, y = o.y + u * PPM * s + v * c; if (px(m, m.dark, x, y) > .35 || px(m, m.min, x, y) < 200) { a = Math.min(a, v); b = Math.max(b, v); } } return b < a ? 0 : b - a + 1; };
+    const med = v => v.sort((x, y) => x - y)[v.length >> 1];
+    // Mauer: Türme doppelt so dick wie die Ausleger einer Hürde und nach außen kürzer
+    const wall = o => [1, -1].every(g => med([.68, .72, .76, .8].map(u => thick(o, g * u))) >= 7 && thick(o, g * .99) < 4);
+    const side = o => { const f = g => med([.68, .76, .82, .88, .94].map(u => thick(o, g * u))), k = med([-.45, -.35, -.25, .25, .35, .45].map(u => thick(o, u))), a = f(1), b = f(-1); return Math.min(a, b) < 3 ? 0 : Math.min(a, b) - k; };
+    const jump = SHAPES.find(q => q.type === 'huerde');
+    // Im angehobenen Bild zuerst die klaren Hürden: Laufwege und Nummern daneben dürfen dort kein anderes Gerät vortäuschen
+    const clear = soft ? findShape(soft, { ...jump, min: PALE.jump }, taken, o => near(o) && side(o) >= 1) : [];
+    const beats = o => !clear.some(h => { const dx = (h.x - o.x) / PPM, dy = (h.y - o.y) / PPM, c = Math.cos(o.a), t = Math.sin(o.a); return h.s > o.s - PALE.lead && Math.abs(dx * c + dy * t) < o.L / 2 + .3 && Math.abs(dy * c - dx * t) < o.W / 2 + .5; });
+    const bands = first.filter(o => o.line), onBand = o => bands.some(b => [-.35, 0, .35].every(k => { const x = o.x + Math.cos(o.a) * k * o.L * PPM, y = o.y + Math.sin(o.a) * k * o.L * PPM; let d = 9; for (let i = 1; i < 7; i++) for (let t = 0; t <= 1; t += .1) d = Math.min(d, Math.hypot(b.line[i - 1][0] * (1 - t) + b.line[i][0] * t - x, b.line[i - 1][1] * (1 - t) + b.line[i][1] * t - y) / PPM); return d < .35; }));
+    const fits = o => near(o) && beats(o) && !onBand(o);
+    // Lange Geräte, die schon ohne Anheben sicher erkannt wurden, bleiben
+    for (const o of first) if (RUN_ALONG[o.type] && o.s >= .82) { obs.push(o); paint(m, o, taken, .04); }
+    // Erst die großen Geräte, dann Weitsprung; Mauer, Reifen und Hürde treten gegeneinander an
+    const small = ['mauer', 'reifen', 'huerde'];
+    for (const sh of SHAPES) if (!small.includes(sh.type)) for (const o of findShape(map, soft ? lift(sh) : sh, taken, soft && fits)) { obs.push(o); paint(m, o, taken, sh.type === 'weit' ? .3 : .04); }
+    obs = obs.concat(tunnels(m, obs.filter(o => o.type === 'steg' || o.type === 'wand' || o.type === 'wippe'), cs));
+    for (const o of obs) if (o.line) for (let i = 1; i < o.line.length; i++) {     // Fläche der Tunnel sperren
+      const [x0, y0] = o.line[i - 1], [x1, y1] = o.line[i], L = Math.hypot(x1 - x0, y1 - y0);
+      paint(m, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, a: Math.atan2(y1 - y0, x1 - x0), L: L / PPM, W: .66 }, taken, .08);
+    }
+    const wings = o => { const f = g => med([.66, .74, .8, .86, .94].map(u => thick(o, g * u))), k = med([-.45, -.35, -.25, .25, .35, .45].map(u => thick(o, u))); const g = Math.min(f(1), f(-1)); return g < 3 ? 0 : g - k; };
+    // Alle Hürden eines Plans sind in derselben Farbe gezeichnet: wer deutlich dünnere oder andersfarbige Ausleger hat, ist ein Stück Laufweg
+    const tint = o => { const l = [], c = Math.cos(o.a), s = Math.sin(o.a); for (const g of [1, -1]) for (const u of [.68, .74, .8, .86, .92]) for (let v = -3; v <= 3; v++) { const x = Math.round(o.x + g * u * PPM * c - v * s), y = Math.round(o.y + g * u * PPM * s + v * c), i = (y * m.w + x) * 4; if (x < 0 || y < 0 || x >= m.w || y >= m.h) continue; l.push([m.gray[i / 4], i]); } l.sort((a, b) => a[0] - b[0]); const q = l.slice(0, 12); return [0, 1, 2].map(k => q.reduce((t, e) => t + img.data[e[1] + k], 0) / (q.length || 1)); };   // Farbe der dunkelsten Punkte
+    let ref = null; const like = o => !ref || (o.wing >= ref.w * .5 && Math.max(...tint(o).map((q, k) => Math.abs(q - ref.t[k]))) <= 70);
+    const find = () => findShape(m, jump, taken, o => (o.wing = wings(o)) >= 1 && like(o)).sort((a, b) => b.s - a.s);
+    let hs = find();
+    if (hs.length > 4) {
+      const best = hs.slice(0, Math.max(4, Math.ceil(hs.length * .5))), T = best.map(tint); ref = { w: med(best.map(o => o.wing)), t: [0, 1, 2].map(k => med(T.map(t => t[k]))) };
+      if (!hs.every(like)) hs = find();
+    }
+    const duel = SHAPES.filter(q => q.type === 'mauer' || q.type === 'reifen').flatMap(sh => findShape(map, soft ? lift(sh) : sh, taken, soft && (o => fits(o) && (sh.type !== 'mauer' || wall(o))))).concat(hs).map(o => ({ ...o, rel: o.s - (o.type === 'huerde' ? 0 : .02) })).sort((a, b) => b.rel - a.rel);
+    const got = []; for (const o of duel) if (!got.some(g => Math.hypot(g.x - o.x, g.y - o.y) < 1.0 * PPM)) got.push(o);
+    obs.push(...got);
+
+    // Stehen mehrere Nummern ohne Gerät da, sind die Hürden vermutlich blass gezeichnet: dort noch einmal genauer hinsehen
+    const lone = () => cs.filter(c => !obs.some(o => gap(c, o) < 1.3));
+    let alone = lone();
+    if (alone.length > 2) {
+      const m2 = soft || pale(img, m), free = o => obs.every(q => q.line ? gap(o, q) > .5 : Math.hypot(q.x - o.x, q.y - o.y) > 1.2 * PPM);
+      const weak = findShape(m2, { ...jump, min: PALE.min }, taken, o => alone.some(c => gap(c, o) < 1.6) && free(o) && (o.wing = side(o)) >= 1).sort((a, b) => b.s - a.s);
+      // wieder gilt: alle Hürden eines Plans haben dieselbe Farbe
+      const best = weak.slice(0, Math.max(3, Math.ceil(weak.length * .5))), T = best.map(tint), t = T.length && [0, 1, 2].map(k => med(T.map(q => q[k])));
+      const add = []; for (const o of weak) if (Math.max(...tint(o).map((q, k) => Math.abs(q - t[k]))) <= 40 && !add.some(q => Math.hypot(q.x - o.x, q.y - o.y) < 1.2 * PPM)) add.push({ ...o, pale: true });
+      obs.push(...add);
+    }
+
+    return { obs, alone: lone().length, weak: obs.some(o => o.pale) };
   }
 
   root.Detect = { PPM, warp, homography, findFrame, contentBox, guessSize, detect };
