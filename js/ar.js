@@ -41,7 +41,7 @@
   function begin(scene, plan, kind) {
     lights(scene);
     const w = world(plan.items, true), ring = ringMesh(), ca = cone('#e4002b'), cb = cone('#1769ff'), box = frame(plan.W, plan.H); w.root.add(box); scene.add(w.root, ring, ca, cb);
-    S = { ...S, ...w, scene, ring, ca, cb, box, plan, kind, a: null, b: null, D: null, la: null, lb: null, s: 1, step: first(kind), sel: 0, ghost: false };
+    S = { ...S, ...w, scene, ring, ca, cb, box, plan, kind, a: null, b: null, D: null, h: 0, la: null, lb: null, s: 1, step: first(kind), sel: 0, ghost: false };
     ui();
   }
 
@@ -51,7 +51,7 @@
     const { a, b, la, lb, root } = S, ex = b.x - a.x, ez = b.z - a.z, dx = lb.x - la.x, dz = lb.z - la.z, k = Math.hypot(ex, ez) / Math.hypot(dx, dz), th = Math.atan2(dz, dx) - Math.atan2(ez, ex);
     root.scale.setScalar(k); root.rotation.y = th;
     const mid = la.clone().add(lb).multiplyScalar(k / 2).applyAxisAngle(UP(), th);
-    root.position.set((a.x + b.x) / 2 - mid.x, (a.y + b.y) / 2, (a.z + b.z) / 2 - mid.z); root.updateMatrixWorld(true); S.k = k;
+    root.position.set((a.x + b.x) / 2 - mid.x, (a.y + b.y) / 2 + S.h, (a.z + b.z) / 2 - mid.z); root.updateMatrixWorld(true); S.k = k;
   }
   const UP = () => new THREE.Vector3(0, 1, 0), span = () => Math.hypot(S.b.x - S.a.x, S.b.z - S.a.z);
 
@@ -131,7 +131,8 @@
   }
   // Vollbild: nur Kamera und Parcours, dazu ein kleiner Knopf zurück
   const full = on => { $('arUi').classList.toggle('full', on); $('arBack').hidden = !on; $('arPad').clear(); };
-  function reset() { S.la = new THREE.Vector3(0, 0, 0); S.lb = new THREE.Vector3(S.D, 0, 0); S.s = 1; spread(); align(); ui(); }
+  function lift(d) { S.h += d * S.k; S.root.position.y += d * S.k; S.root.updateMatrixWorld(true); say(`Höhe ${S.h < -1e-6 ? '−' : '+'}${Math.round(Math.abs(S.h / S.k) * 100)} cm. Tippe, bis die Geräte auf dem Boden stehen.`); }
+  function reset() { S.h = 0; S.la = new THREE.Vector3(0, 0, 0); S.lb = new THREE.Vector3(S.D, 0, 0); S.s = 1; spread(); align(); ui(); }
 
   const say = t => { $('arText').textContent = t; };
   function ui() {
@@ -181,7 +182,7 @@
     $('arGhost').onclick = () => { S.ghost = !S.ghost; $('arGhost').textContent = S.ghost ? 'Geräte zeigen' : 'Nur Boden'; pick(S.sel); };
     $('arFixA').onclick = () => { S.step = 'fixA'; ui(); }; $('arFixB').onclick = () => { S.step = 'fixB'; ui(); };
     $('arAll').onclick = () => { S.step = first(S.kind); S.moved = null; S.root.visible = S.ca.visible = S.cb.visible = false; ui(); };
-    $('arShift').onclick = () => { S.step = 'move'; ui(); }; $('arFix').onclick = () => { fixed(); full(true); }; $('arFull').onclick = $('arFull2').onclick = () => full(true); $('arBack').onclick = () => full(false); $('arReset').onclick = reset; $('arLen').onclick = () => { fixed(); ask(); ui(); };
+    $('arShift').onclick = () => { S.step = 'move'; ui(); }; $('arFix').onclick = () => { fixed(); full(true); }; $('arFull').onclick = $('arFull2').onclick = () => full(true); $('arBack').onclick = () => full(false); $('arReset').onclick = reset; $('arUp').onclick = () => lift(.02); $('arDown').onclick = () => lift(-.02); $('arLen').onclick = () => { fixed(); ask(); ui(); };
     $('arOk').onclick = distOk; $('arKeys').onclick = e => { const b = e.target.closest('button'); if (b) key(b.textContent); };
     $('arEnd').onclick = () => stop();                         // stop wird erst beim Start gesetzt
   }

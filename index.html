@@ -75,12 +75,13 @@
   <h2>In AR aufbauen</h2>
   <section id="apple" hidden>
     <ol>
-      <li>Tippe auf den Knopf und schwenk das Handy langsam über freien Boden.</li>
-      <li>Geh zur Ecke, an der dein Platz beginnen soll. Schieb den Parcours mit einem Finger, bis die rote Stange dort steht.</li>
-      <li>Dreh ihn mit zwei Fingern, bis die blaue Stange an der anderen Ecke der vorderen Kante steht.</li>
+      <li><b>Gerade starten:</b> Stell dich an die vordere linke Platzecke und schau gerade in den Platz hinein. Tippe erst dann auf den Knopf und schwenk das Handy langsam über den Boden.</li>
+      <li><b>Rote Stange</b> (vorne links): Schieb den Parcours mit einem Finger grob an die Ecke. Tippe dann im Bild auf die Tasten neben der Stange: schieben, drehen, höher und tiefer.</li>
+      <li><b>Blaue Stange</b> (vorne rechts): Geh hin und tippe dort auf „weg“ oder „her“, bis sie auf der Ecke steht. Dann liegt der Platz gerade.</li>
+      <li><b>Schwebt es nur auf einer Seite?</b> Dann ist der Boden schräg. An der blauen und an der weißen Stange (hinten links) hebst und senkst du nur dieses Ende.</li>
     </ol>
     <button id="appleStart" class="btn big" disabled>Wird vorbereitet …</button>
-    <p class="hint">Alles steht in echter Größe, ohne Messen. Achte beim Gehen auf Geräte, Leinen und Hunde vor dir.</p>
+    <p class="hint">Alles steht in echter Größe. Zum Nachprüfen steht auf der vorderen Kante eine 10-m-Marke: Miss von der roten Stange bis dorthin. Achte beim Gehen auf Geräte, Leinen und Hunde vor dir.</p>
   </section>
   <details id="own" open><summary>Bisheriges AR mit zwei Messpunkten</summary>
   <ol>
@@ -109,7 +110,7 @@
     <div id="arDist" hidden><p id="arNum"></p><p id="arNote" role="status"></p>
       <div id="arKeys"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button><button>,</button><button>0</button><button aria-label="Löschen">⌫</button></div>
       <button id="arOk" class="btn big">Abstand übernehmen</button></div>
-    <div id="arMove" hidden><button id="arFix" class="btn big">Plan hier festlegen</button><div class="row small"><button id="arFull2">Vollbild</button><button id="arLen">Abstand ändern</button><button id="arReset">Neu ausrichten</button></div></div>
+    <div id="arMove" hidden><button id="arFix" class="btn big">Plan hier festlegen</button><div class="row small"><button id="arUp">Höher</button><button id="arDown">Tiefer</button><button id="arFull2">Vollbild</button><button id="arLen" aria-label="Abstand A–B ändern">Maß</button><button id="arReset" aria-label="Neu ausrichten">Neu</button></div></div>
     <div id="arGo"><button id="arFull" class="btn big">Vollbild</button><div class="row"><button id="arPrev" aria-label="Vorheriges Gerät">‹</button><button id="arDone">Steht</button><button id="arNext" aria-label="Nächstes Gerät">›</button></div>
       <div class="row small"><button id="arFixA">A neu</button><button id="arFixB">B neu</button><button id="arAll">Beide neu</button></div><div class="row small"><button id="arShift">Plan verschieben</button><button id="arGhost">Nur Boden</button></div></div>
     <button id="arEnd">AR beenden</button>

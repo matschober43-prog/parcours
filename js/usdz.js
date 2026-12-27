@@ -20,7 +20,90 @@
   const png = c => new Promise(ok => c.toBlob(async b => ok(new Uint8Array(await b.arrayBuffer())), 'image/png'));
   const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, r4 = v => +v.toFixed(4);
 
-  async function build(root) {                             // root: fertige THREE-Gruppe in Metern
+  const ROOT = '/Parcours/Scenes/Scene';
+  // plan: fester Teil, tafeln: Tasten im Raum. Verschachtelt, damit jede Taste nur eine Sache ändert:
+  // Move (schieben, Höhe) > Turn (drehen um die rote Ecke) > TiltB (blaue Ecke heben) > TiltC (hintere Ecke heben) > Parcours
+  async function build({ plan, keys }) {
+    const files = [], imgs = new Map(), mats = [];
+    const content = await collect(plan, files, imgs, mats), part = { Move: '', TiltC: '' }, acts = [];
+    for (let i = 0; i < keys.length; i++) {
+      const q = keys[i]; part[q.home] += `
+    def Xform "Key${i}" {${await collect(q.mesh, files, imgs, mats)}
+    }`;
+      const path = { Move: '/Move', TiltC: '/Move/Turn/TiltB/TiltC' }, goal = { Move: '/Move', Turn: '/Move/Turn', TiltB: '/Move/Turn/TiltB', TiltC: '/Move/Turn/TiltB/TiltC' }, v = l => `(${l.map(x => +x.toFixed(6)).join(', ')})`;
+      acts.push([`
+    def Xform "Step${i}" {
+        double3 xformOp:translate = ${v(q.move || [0, 0, 0])}
+        float3 xformOp:rotateXYZ = ${v(q.turn || [0, 0, 0])}
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }`, `
+        def Preliminary_Behavior "B${i}" {
+            rel triggers = <${ROOT}/Behaviors/B${i}/Tap>
+            rel actions = <${ROOT}/Behaviors/B${i}/Go>
+            uniform bool exclusive = 0
+            def Preliminary_Trigger "Tap" {
+                rel affectedObjects = <${ROOT}${path[q.home]}/Key${i}>
+                token info:id = "TapGesture"
+            }
+            def Preliminary_Action "Go" {
+                rel affectedObjects = <${ROOT}${goal[q.on]}>
+                double duration = 0.2
+                token easeType = "inout"
+                token info:id = "Transform"
+                token type = "relative"
+                rel xformTarget = <${ROOT}/Step${i}>
+            }
+        }`]);
+    }
+    const X = n => `def Xform "${n}" {
+        double3 xformOp:translate = (0, 0, 0)
+        float3 xformOp:rotateXYZ = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]`;
+    const usda = `#usda 1.0
+(
+    defaultPrim = "Parcours"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+def Xform "Parcours" (
+    assetInfo = {
+        string name = "Parcours"
+    }
+    kind = "component"
+) {
+    def Scope "Scenes" (
+        kind = "sceneLibrary"
+    ) {
+    def Xform "Scene" (
+        prepend apiSchemas = ["Preliminary_AnchoringAPI"]
+        customData = {
+            bool preliminary_collidesWithEnvironment = 0
+            string sceneName = "Scene"
+        }
+        sceneName = "Scene"
+    ) {
+    uniform token preliminary:anchoring:type = "plane"
+    uniform token preliminary:planeAnchoring:alignment = "horizontal"
+    ${X('Move')}${part.Move}
+    ${X('Turn')}
+    ${X('TiltB')}
+    ${X('TiltC')}${part.TiltC}${content}
+    }
+    }
+    }
+    }${acts.map(a => a[0]).join('')}
+    def Scope "Behaviors" {${acts.map(a => a[1]).join('')}
+    }
+    }
+    }
+    def Scope "Mat" {${mats.join('')}
+    }
+}
+`;
+    return zip([['parcours.usda', new TextEncoder().encode(usda)], ...files]);
+  }
+  let made = 0;
+  async function collect(root, files, imgs, mats) {         // THREE-Gruppe in Metern zu Netzen, gleiche Farben zusammen
     const T = THREE, plain = new Map(), pics = []; root.updateMatrixWorld(true);
     const put = (m, P, N, UV) => { m.p.push(...P); m.n.push(...N); if (UV) m.uv.push(...UV); };
     root.traverse(o => {
@@ -37,9 +120,9 @@
       }
     });
     const tri = (a, k) => { const o = []; for (let i = 0; i < a.length; i += k) o.push(`(${a.slice(i, i + k).join(', ')})`); return o.join(', '); };
-    const all = [...plain.values(), ...pics].filter(m => m.p.length), files = [], imgs = new Map(), mats = [], meshes = [];
-    for (let i = 0; i < all.length; i++) {
-      const m = all[i], n = m.p.length / 3; let shader;
+    const all = [...plain.values(), ...pics].filter(m => m.p.length), meshes = [];
+    for (const m of all) {
+      const i = made++, n = m.p.length / 3; let shader;
       if (m.img) {
         if (!imgs.has(m.img)) { const f = `textures/t${imgs.size}.png`; imgs.set(m.img, f); files.push([f, await png(m.img)]); }
         shader = `
@@ -96,32 +179,12 @@
         rel material:binding = </Parcours/Mat/M${i}>
     }`);
     }
-    const usda = `#usda 1.0
-(
-    defaultPrim = "Parcours"
-    metersPerUnit = 1
-    upAxis = "Y"
-)
-def Xform "Parcours" (
-    assetInfo = {
-        string name = "Parcours"
-    }
-    kind = "component"
-    prepend apiSchemas = ["Preliminary_AnchoringAPI"]
-) {
-    uniform token preliminary:anchoring:type = "plane"
-    uniform token preliminary:planeAnchoring:alignment = "horizontal"
-${meshes.join('')}
-    def Scope "Mat" {${mats.join('')}
-    }
-}
-`;
-    return zip([['parcours.usda', new TextEncoder().encode(usda)], ...files]);
+    return meshes.join('');
   }
 
   // Der ganze Platz: Nullpunkt ist die Ecke A vorne links, B steht vorne rechts
   function scene({ items, W, H }) {
-    const T = THREE, { root, items: L, frame } = AR.course(items, W, H), lam = c => new T.MeshLambertMaterial({ color: c });
+    made = 0; const T = THREE, { root, items: L, frame } = AR.course(items, W, H), lam = c => new T.MeshLambertMaterial({ color: c });
     frame.traverse(q => { if (q.isMesh) { q.userData.top = true; q.position.y = .01; } }); root.add(frame);
     for (const { g, foot, lab } of L) {
       foot.traverse(q => { q.userData.top = q.isMesh; });
@@ -132,7 +195,33 @@ ${meshes.join('')}
       box.position.copy(lab.position); if (rally) box.position.y = .6 + h / 2; g.remove(lab); g.add(box);
     }
     for (const [X, c] of [[0, '#e4002b'], [W, '#1769ff']]) { const p = new T.Mesh(new T.CylinderGeometry(.03, .03, 1.8, 12), lam(c)), s = new T.Mesh(new T.ConeGeometry(.16, .4, 20), lam(c)); p.position.set(X, .9, 0); s.position.set(X, .2, 0); root.add(p, s); }
-    return root;
+    // 10-m-Marke auf der vorderen Kante, zum Nachmessen mit dem Maßband
+    if (W >= 12) { const m = new T.Mesh(new T.PlaneGeometry(1, .5), pic(256, 128, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#0d1117'; x.fillText('10 m', w / 2, h * .56); }, 96)), p = new T.Mesh(new T.CylinderGeometry(.015, .015, 1, 8), lam('#ffffff')); m.scale.setScalar(.4); m.position.set(10, 1.1, .02); p.position.set(10, .5, 0); root.add(m, p); }
+    const c = new T.Mesh(new T.CylinderGeometry(.03, .03, 1.8, 12), lam('#ffffff')); c.position.set(0, .9, -H); root.add(c);
+    return { plan: root, keys: panels(W, H) };
+  }
+  function pic(w, h, draw, size) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 ${size}px "Barlow Condensed",system-ui,Arial`; draw(x, w, h); const m = new THREE.MeshBasicMaterial(); m.map = { image: c }; return m; }
+
+  // Tasten im Raum. Apples AR erlaubt keine eigenen Knöpfe am Bildschirm, aber Gegenstände, die auf Antippen reagieren.
+  function panels(W, H) {
+    const T = THREE, keys = [], S = .22, G = .25, deg = m => m * 180 / Math.PI, skin = {};
+    const key = (home, x, y, z, word, sub, col, on, move, turn) => {
+      const id = word + sub + col, mat = skin[id] = skin[id] || pic(160, 160, (c, w, h) => { c.fillStyle = col; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffffff'; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6); c.fillStyle = '#0d1117'; c.fillText(word, w / 2, 62); c.font = '700 40px "Barlow Condensed",system-ui,Arial'; c.fillText(sub, w / 2, 124); }, word.length > 2 ? 60 : 92);
+      const g = new T.Group(), b = new T.Mesh(new T.BoxGeometry(S, S, .03), new T.MeshLambertMaterial({ color: '#1b2430' })), f = new T.Mesh(new T.PlaneGeometry(S, S), mat); f.position.z = .017; g.add(b, f); g.position.set(x, y, z); keys.push({ mesh: g, home, on, move, turn });
+    };
+    const blue = '#38d6ff', white = '#f2f6fa', sand = '#ffd84d';
+    // Rote Ecke: schieben, drehen, Höhe. Steht links neben der Stange und bleibt beim Drehen gerade.
+    const ax = i => -.3 - (3 - i) * G, ay = j => 1.5 - j * G, z = .05;
+    [['1 m', 1], ['10 cm', .1]].forEach(([t, d], j) => [['←', [-d, 0, 0]], ['→', [d, 0, 0]], ['weg', [0, 0, -d]], ['her', [0, 0, d]]].forEach(([w, m], i) => key('Move', ax(i), ay(j), z, w, t, blue, 'Move', m)));
+    [['↺', '10°', 10], ['↻', '10°', -10], ['↺', '1°', 1], ['↻', '1°', -1]].forEach(([w, t, a], i) => key('Move', ax(i), ay(2), z, w, t, white, 'Turn', null, [0, a, 0]));
+    [['hoch', '10 cm', .1], ['tief', '10 cm', -.1], ['hoch', '2 cm', .02], ['tief', '2 cm', -.02]].forEach(([w, t, d], i) => key('Move', ax(i), ay(3), z, w, t, sand, 'Move', [0, d, 0]));
+    // Blaue Ecke: dreht um die rote Stange, der Schritt gilt genau hier. Darunter Höhe nur an diesem Ende.
+    const bx = i => W + .3 + i * G;
+    [['weg', '50 cm', .5], ['her', '50 cm', -.5], ['weg', '10 cm', .1], ['her', '10 cm', -.1]].forEach(([w, t, d], i) => key('TiltC', bx(i), ay(1), z, w, t, white, 'Turn', null, [0, deg(d / W), 0]));
+    const lift = [['hoch', '10 cm', .1], ['tief', '10 cm', -.1], ['hoch', '2 cm', .02], ['tief', '2 cm', -.02]];
+    lift.forEach(([w, t, d], i) => key('TiltC', bx(i), ay(2), z, w, t, sand, 'TiltB', null, [0, 0, deg(d / W)]));
+    lift.forEach(([w, t, d], i) => key('TiltC', ax(i), ay(2), z - H, w, t, sand, 'TiltC', null, [deg(d / H), 0, 0]));     // hintere Ecke
+    return keys;
   }
   const can = () => { try { return document.createElement('a').relList.supports('ar'); } catch { return false; } };
   let url = null;
