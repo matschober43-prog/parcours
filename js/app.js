@@ -226,7 +226,7 @@
 
   /* ---------- Start ---------- */
   $('empty').onclick = () => create({ w: 40, h: 20 });
-  $('test').onclick = () => { create({ w: 20, h: 42, name: 'Genauigkeitstest', obs: [10, 20, 30, 40].map((d, i) => ({ type: 'huerde', nums: [i + 1], x: 10, y: 42 - d, rot: -Math.PI / 2 })) }); go('field'); toast('Vier Hürden, 10, 20, 30 und 40 m von der Linie A–B entfernt. Starte AR, setze A und B, tippe ohne zu schieben auf „Plan hier festlegen“ und miss nach.'); };
+  $('test').onclick = () => { create({ w: 5, h: 42, name: 'Genauigkeitstest', obs: [2, 5, 10, 20, 30, 40].map((d, i) => ({ type: 'huerde', nums: [i + 1], x: 2.5, y: 42 - d, rot: -Math.PI / 2 })) }); go('field'); toast('Sechs Hürden, 2, 5, 10, 20, 30 und 40 m von der Linie A–B entfernt. Starte AR, setze A und B, tippe ohne zu schieben auf „Plan hier festlegen“ und miss nach.'); };
   $('arStart').onclick = async () => {
     if (!C.obs.length) { toast('Der Plan enthält noch keine Geräte.'); return; }
     $('arStart').disabled = true; try { await AR.start({ items: placed(), W: C.place.W, H: C.place.H }); } catch (e) { console.error(e); document.body.classList.remove('ar'); $('arUi').hidden = true; toast(e.message || 'AR konnte nicht starten.'); } $('arStart').disabled = false;

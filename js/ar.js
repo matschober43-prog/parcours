@@ -33,11 +33,15 @@
     return g;
   }
 
+  // iPhone: Die Engine schätzt beim Start, wie hoch das Handy über dem Boden ist. Sind dann Möbel im Bild, stimmt die Höhe nicht
+  // und alles rutscht beim Gehen. Deshalb wird die Verfolgung neu gestartet, sobald freier Boden im Bild ist.
+  const first = kind => kind === 'xr8' ? 'floor' : 'A';
+
   // plan: {items, W, H} in Feldmetern, die vordere linke Ecke ist (0, 0)
   function begin(scene, plan, kind) {
     lights(scene);
     const w = world(plan.items, true), ring = ringMesh(), ca = cone('#e4002b'), cb = cone('#1769ff'), box = frame(plan.W, plan.H); w.root.add(box); scene.add(w.root, ring, ca, cb);
-    S = { ...S, ...w, scene, ring, ca, cb, box, plan, kind, a: null, b: null, D: null, la: null, lb: null, s: 1, step: 'A', sel: 0, ghost: false };
+    S = { ...S, ...w, scene, ring, ca, cb, box, plan, kind, a: null, b: null, D: null, la: null, lb: null, s: 1, step: first(kind), sel: 0, ghost: false };
     ui();
   }
 
@@ -52,6 +56,7 @@
   const UP = () => new THREE.Vector3(0, 1, 0), span = () => Math.hypot(S.b.x - S.a.x, S.b.z - S.a.z);
 
   function place() {
+    if (S && S.step === 'floor') { S.recenter(); S.old = null; S.mute = performance.now() + 1500; S.step = 'A'; ui(); return; }
     if (!S || !S.ring.visible) return;
     const p = S.ring.position.clone();
     if (S.step === 'A') { S.a = p; S.ca.position.copy(p); S.ca.visible = true; S.step = 'B'; }
@@ -74,8 +79,9 @@
   function quality(D) {
     if (!(D >= .5 && D <= 200)) return ['', 'Miss die Strecke zwischen A und B mit dem Maßband und tippe sie ein.'];
     const f = .05 * 20 / D, w = f >= 1 ? `${de(f, 1)} m` : `${Math.round(f * 100)} cm`, t = `5 cm daneben gezielt sind auf 20 m schon ${w}.`;
-    const e = S.kind === 'webxr' ? span() / D : 1;              // Android misst selbst in Metern: grobe Tippfehler fallen auf
-    if (e < .8 || e > 1.25) return ['bad', `Das Handy schätzt etwa ${de(span(), 1)} m. Stimmt deine Zahl?`];
+    // Android misst selbst in Metern, das iPhone schätzt grob über die Höhe, in der man es hält. Passt das gar nicht zusammen, ist die Zahl vertippt oder die Kamera hat den Halt verloren.
+    const e = span() / D, [lo, hi] = S.kind === 'webxr' ? [.8, 1.25] : [.62, 1.5];
+    if (e < lo || e > hi) return ['bad', `Das Handy schätzt etwa ${de(span(), 1)} m. Stimmt deine Zahl? Wenn ja, ist die Messung verrutscht: AR beenden und mit ruhigen Bewegungen neu messen.`];
     return D < 5 ? ['bad', `Sehr kurz, das wird ungenau: ${t} Nimm möglichst 10 m oder mehr.`] : D < 10 ? ['mid', `Geht, aber länger ist besser: ${t}`] : ['ok', `Gute Strecke. ${t}`];
   }
   function key(c) {
@@ -129,8 +135,9 @@
 
   const say = t => { $('arText').textContent = t; };
   function ui() {
-    const { step } = S, go = step === 'go', aim = /^(A|B|fixA|fixB)$/.test(step);
+    const { step } = S, go = step === 'go', aim = /^(floor|A|B|fixA|fixB)$/.test(step);
     $('arGo').hidden = !go; $('arPlace').hidden = !aim; $('arDist').hidden = step !== 'dist'; $('arMove').hidden = $('arPad').hidden = step !== 'move'; $('arCross').hidden = !aim; full(false); S.box.visible = step === 'move'; $('arPad').clear();
+    if (step === 'floor') { say('Such freien Boden ohne Möbel und halte das Handy schräg darauf, etwa 2 m vor dich. Dann tippe und beweg dich ruhig.'); $('arPlace').textContent = 'Boden erfassen'; }
     if (step === 'A') { say('Such dir zwei feste Punkte, zum Beispiel Laterne und Pfosten. Ziele am Boden auf den ersten (A) und tippe.'); $('arPlace').textContent = 'Punkt A setzen'; }
     if (step === 'B') { say(`Geh langsam zum zweiten Punkt (B)${S.D ? `, ${de(S.D, 2)} m weiter` : ', je weiter weg, desto genauer'}. Ziele am Boden darauf und tippe.`); $('arPlace').textContent = 'Punkt B setzen'; }
     if (step === 'dist') { say('Wie weit sind A und B auseinander?'); dist(); }
@@ -156,12 +163,23 @@
     say(t);
   }
 
+  // Zu schnelle Bewegung oder ein Sprung der Kamera: Dann verliert das iPhone den Halt
+  let quiet = 0;
+  function motion(p, q) {
+    const now = performance.now(), o = S.old; if (S.step === 'floor' || now < S.mute) { S.old = null; return; } if (!o) { S.old = { p: p.clone(), q: q.clone(), t: now, hot: 0 }; return; }
+    const dt = (now - o.t) / 1000; if (dt < .1) return;
+    const turn = o.q.angleTo(q) / dt, move = o.p.distanceTo(p) / dt, jump = o.p.distanceTo(p) > .5 && dt < .4;
+    o.hot = turn > 1.5 || move > 1.8 ? o.hot + dt : 0; o.p.copy(p); o.q.copy(q); o.t = now;
+    if (jump || o.hot > .25) { $('arWarn').textContent = jump && S.root.visible ? 'Die Kamera ist gesprungen. Prüfe an Punkt A, ob der Plan noch stimmt.' : 'Langsamer bewegen, sonst verrutscht der Plan.'; $('arWarn').hidden = false; quiet = now + (jump ? 5000 : 2000); }
+    else if (quiet && now > quiet) { quiet = 0; $('arWarn').hidden = true; }
+  }
+
   function wire() {
     $('arPlace').onclick = place; $('arPrev').onclick = () => pick(S.sel - 1); $('arNext').onclick = () => pick(S.sel + 1);
     $('arDone').onclick = () => { const it = S.items[S.sel]; it.done = !it.done; if (it.done) { let k = S.sel; do k = (k + 1) % S.items.length; while (S.items[k].done && k !== S.sel); pick(k); } else pick(S.sel); };
     $('arGhost').onclick = () => { S.ghost = !S.ghost; $('arGhost').textContent = S.ghost ? 'Geräte zeigen' : 'Nur Boden'; pick(S.sel); };
     $('arFixA').onclick = () => { S.step = 'fixA'; ui(); }; $('arFixB').onclick = () => { S.step = 'fixB'; ui(); };
-    $('arAll').onclick = () => { S.step = 'A'; S.moved = null; S.root.visible = S.ca.visible = S.cb.visible = false; ui(); };
+    $('arAll').onclick = () => { S.step = first(S.kind); S.moved = null; S.root.visible = S.ca.visible = S.cb.visible = false; ui(); };
     $('arShift').onclick = () => { S.step = 'move'; ui(); }; $('arFix').onclick = () => { fixed(); full(true); }; $('arFull').onclick = $('arFull2').onclick = () => full(true); $('arBack').onclick = () => full(false); $('arReset').onclick = reset; $('arLen').onclick = () => { fixed(); ask(); ui(); };
     $('arOk').onclick = distOk; $('arKeys').onclick = e => { const b = e.target.closest('button'); if (b) key(b.textContent); };
     $('arEnd').onclick = () => stop();                         // stop wird erst beim Start gesetzt
@@ -211,7 +229,7 @@
     const cv = document.createElement('canvas'); cv.id = 'arCanvas'; document.body.prepend(cv);
     const fit = () => { const r = Math.min(devicePixelRatio, 2), w = Math.round((cv.clientWidth || innerWidth) * r), h = Math.round((cv.clientHeight || innerHeight) * r); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }; fit();
     const ro = new ResizeObserver(fit), turn = () => { fit(); setTimeout(fit, 300); setTimeout(fit, 900); }; ro.observe(cv); addEventListener('resize', turn);   // das iPhone meldet die neue Größe nach dem Drehen verspätet
-    const v = new THREE.Vector3(), o = new THREE.Vector3(); S = { view: () => XR8.Threejs.xrScene().camera };
+    const v = new THREE.Vector3(), o = new THREE.Vector3(); S = { view: () => XR8.Threejs.xrScene().camera, recenter: () => XR8.XrController.recenter() }; $('arWarn').hidden = true;
     stop = () => { XR8.stop(); XR8.clearCameraPipelineModules(); ro.disconnect(); removeEventListener('resize', turn); cv.remove(); S = null; stop = () => {}; show(false); };
     say('Kamera startet …'); full(false); for (const k of ['arPlace', 'arGo', 'arDist', 'arMove', 'arPad', 'arCross']) $(k).hidden = true;
     XR8.XrController.configure({ disableWorldTracking: false });
@@ -226,8 +244,8 @@
         onUpdate: () => {
           if (!S || !S.scene) return; const { camera } = XR8.Threejs.xrScene(); S.cam = camera.position;
           camera.getWorldDirection(v); o.copy(camera.position);          // Strahl durch die Bildmitte auf den Boden (y = 0)
-          const t = -o.y / v.y; S.ring.visible = !$('arPlace').hidden && v.y < -.15 && t > 0; if (S.ring.visible) S.ring.position.copy(o).addScaledVector(v, t);
-          tick();
+          const t = -o.y / v.y; S.ring.visible = !$('arPlace').hidden && S.step !== 'floor' && v.y < -.15 && t > 0; if (S.ring.visible) S.ring.position.copy(o).addScaledVector(v, t);
+          motion(camera.position, camera.quaternion); tick();
         },
         onCameraStatusChange: ({ status }) => { if (status === 'failed') { stop(); App.toast('Kein Zugriff auf die Kamera. Erlaube Kamera und Bewegungssensoren in den Safari-Einstellungen für diese Seite.'); } },
         onException: e => { console.error(e); stop(); App.toast(e && e.type === 'permission' ? (e.permission === 'camera' ? 'Erlaube den Zugriff auf die Kamera und starte AR neu.' : SENSOR) : 'AR ist abgebrochen: ' + (e && e.message || 'unbekannter Fehler')); },
