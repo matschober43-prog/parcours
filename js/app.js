@@ -70,15 +70,28 @@
   async function apple() {
     const on = Usdz.can(); $('apple').hidden = !on; $('own').classList.toggle('second', on); $('own').open = !on; if (!on) return;
     const a = arset(), { W, H } = C.place;
-    for (const q of $('eck').querySelectorAll('button')) q.setAttribute('aria-pressed', q.dataset.e === a.ecke);
-    $('eckF').className = a.quer ? a.ecke[0] : a.ecke[1]; $('zaunQ').textContent = a.ecke[0] === 'v' ? 'Am vorderen Rand' : 'Am hinteren Rand'; for (const q of $('zaun').children) q.setAttribute('aria-pressed', !!q.dataset.q === a.quer);
+    drawEck(a);
     $('hOut').textContent = a.h ? `${Math.abs(a.h)} cm ${a.h > 0 ? 'höher' : 'tiefer'}` : 'am Boden'; $('gross').checked = a.gross;
     const b = $('appleStart'), my = ++turn; ready = null; b.disabled = true; b.textContent = 'Wird vorbereitet …'; if (!C.obs.length) { b.textContent = 'Der Plan ist noch leer'; return; }
     try { await new Promise(r => setTimeout(r, 250)); if (my !== turn) return; const u = await Usdz.make({ items: placed(), W, H, ecke: a.ecke, quer: a.quer, hoch: a.h / 100 }); if (my !== turn) return; ready = u; b.disabled = false; b.textContent = 'In AR ansehen'; }
     catch (e) { console.error(e); if (my === turn) { b.textContent = 'Geht gerade nicht'; $('own').open = true; } }
   }
-  $('eck').onclick = e => { if (e.target.dataset.e) setAr({ ecke: e.target.dataset.e }); };
-  $('zaun').onclick = e => { if (e.target.dataset.q != null) setAr({ quer: !!e.target.dataset.q }); };
+  // Bild zum Antippen: Parcours von oben, in jeder Ecke ein Männchen, der Rand mit dem Zaun ist rot
+  function drawEck(a) {
+    const { W, H } = C.place, B = 345, k = Math.min((B - 104) / W, 250 / H), w = W * k, h = H * k, x0 = (B - w) / 2, y0 = 34, x1 = x0 + w, y1 = y0 + h, s = $('eck'); s.setAttribute('viewBox', `0 0 ${B} ${h + 72}`);
+    const red = '#e4002b', word = (t, y) => Object.assign(el('text', { x: B / 2, y, 'font-size': 15, 'text-anchor': 'middle', fill: '#a3b1c2' }), { textContent: t });
+    const items = el('g', { transform: `translate(${x0} ${y0}) scale(${k})`, 'pointer-events': 'none' }); for (const o of onField()) items.append(symbol(o, false, Math.max(.8, 5.2 / k)));
+    const tap = (label, on, go, ...kids) => { const g = el('g', { role: 'button', tabindex: 0, 'aria-label': label, 'aria-pressed': on }, ...kids); g.onclick = go; g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; return g; };
+    // Ein Rand gehört zu zwei Ecken. Liegt die gewählte nicht daran, springt das Männchen an die nächste.
+    const edges = [['v', 'vorderer Rand', x0, y1, x1, y1], ['h', 'hinterer Rand', x0, y0, x1, y0], ['l', 'linker Rand', x0, y0, x0, y1], ['r', 'rechter Rand', x1, y0, x1, y1]].map(([e, n, ax, ay, bx, by]) => {
+      const quer = e === 'v' || e === 'h', on = a.quer === quer && a.ecke.includes(e), d = `M${ax} ${ay}L${bx} ${by}`, L = Math.hypot(bx - ax, by - ay), m = Math.max(2, Math.round(L / 16)); let posts = ''; for (let i = 0; i <= m; i++) { const px = ax + (bx - ax) * i / m, py = ay + (by - ay) * i / m; posts += quer ? `M${px} ${py - 5}v10` : `M${px - 5} ${py}h10`; }
+      return tap('Zaun: ' + n, on, () => setAr({ quer, ecke: quer ? e + a.ecke[1] : a.ecke[0] + e }), el('path', { d, stroke: '#000', 'stroke-opacity': 0, 'stroke-width': 40, 'pointer-events': 'stroke' }), el('path', { class: 'f', d: on ? d + posts : d, stroke: on ? red : '#38d6ff', 'stroke-width': on ? 4 : 2, fill: 'none' }));
+    });
+    const men = [['vl', 'vorne links', x0 - 24, y1], ['vr', 'vorne rechts', x1 + 24, y1], ['hl', 'hinten links', x0 - 24, y0], ['hr', 'hinten rechts', x1 + 24, y0]].map(([e, n, x, y]) => {
+      const on = a.ecke === e; return tap('Ich stehe ' + n, on, () => setAr({ ecke: e }), el('circle', { cx: x, cy: y, r: 27, fill: '#000', 'fill-opacity': 0 }), el('g', { transform: `translate(${x} ${y}) scale(${on ? 1.25 : 1})` }, el('path', { class: 'f', d: 'M0 -20a6 6 0 1 1 0 12a6 6 0 1 1 0 -12ZM-6 -6h12a4 4 0 0 1 4 4v9a2 2 0 0 1 -4 0v-7h-1v18a2.3 2.3 0 0 1 -4.6 0v-9h-.8v9a2.3 2.3 0 0 1 -4.6 0v-18h-1v7a2 2 0 0 1 -4 0v-9a4 4 0 0 1 4 -4Z', fill: on ? red : '#6b7d92' })));
+    });
+    s.replaceChildren(el('rect', { x: x0, y: y0, width: w, height: h, fill: '#eef3f9' }), items, word('hinten', y0 - 14), word('vorne', y1 + 26), ...edges, ...men);
+  }
   $('hoch').onclick = e => { const d = e.target.dataset.h; if (d) setAr({ h: +d ? Math.max(-150, Math.min(150, arset().h + +d)) : 0 }); };
   $('gross').onchange = e => setAr({ gross: e.target.checked });
   $('appleStart').onclick = () => { if (ready) Usdz.open(ready, arset().gross); };

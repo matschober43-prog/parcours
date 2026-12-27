@@ -74,17 +74,16 @@
 <main id="v-ar" hidden>
   <h2>In AR aufbauen</h2>
   <section id="apple" hidden>
-    <h3>An welcher Ecke stehst du?</h3>
-    <div id="eck"><span id="eckF"></span><button data-e="hl">hinten links</button><button data-e="hr">hinten rechts</button><button data-e="vl">vorne links</button><button data-e="vr">vorne rechts</button></div>
-    <h3>Wo ist der Zaun?</h3>
-    <div class="row" id="zaun"><button data-q="">Am Seitenrand</button><button data-q="1" id="zaunQ">Am vorderen Rand</button></div>
+    <h3>Wo stehst du, wo ist der Zaun?</h3>
+    <p class="hint" id="eckT">Tippe auf ein Männchen und auf den Rand mit dem Zaun.</p>
+    <svg id="eck" role="group" aria-label="Ecke und Zaun wählen"></svg>
     <h3>Höhe <output id="hOut"></output></h3>
     <div class="row" id="hoch"><button data-h="-10">−10</button><button data-h="-2">−2</button><button data-h="0">Null</button><button data-h="2">+2</button><button data-h="10">+10</button></div>
     <button id="appleStart" class="btn big" disabled>Wird vorbereitet …</button>
     <ol>
-      <li>Stell dich an deine Ecke und schau <b>am Zaun entlang</b>, so wie die rote Linie oben im Bild. Tippe erst dann auf den Knopf und schwenk das Handy langsam über den Boden.</li>
-      <li>Schieb mit einem Finger, bis die <b>rote Stange</b> auf deiner Ecke steht. Dreh mit zwei Fingern, bis die <b>rote Linie</b> am Zaun entlangläuft. Am anderen Ende steht die blaue Stange.</li>
-      <li>Schwebt alles oder steckt es im Boden? Schließ AR oben links, ändere hier die Höhe und starte neu. Ecke und Höhe bleiben gespeichert, nur anlegen musst du den Platz noch einmal.</li>
+      <li>Stell dich an deine Ecke, schau am Zaun entlang und starte. Schwenk das Handy langsam über den Boden.</li>
+      <li>Ein Finger: <b>rote Stange</b> auf deine Ecke schieben. Zwei Finger: drehen, bis die <b>rote Linie</b> am Zaun liegt.</li>
+      <li>Schwebt es? AR schließen, Höhe ändern, neu starten und wieder an die Ecke legen.</li>
     </ol>
     <label class="check"><input id="gross" type="checkbox"> Größe mit den Fingern ändern erlauben</label>
     <p class="hint">Aus heißt: alles bleibt in echter Größe. Zum Nachprüfen steht auf der roten Linie eine 10-m-Marke. Achte beim Gehen auf Geräte, Leinen und Hunde vor dir.</p>
