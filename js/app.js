@@ -20,7 +20,7 @@
   // Sportart: gilt für neue Pläne und die Liste auf der Startseite; jeder Plan merkt sich seine eigene
   let sport = localStorage.getItem('parcours-sport') === 'rally' ? 'rally' : 'agility';
   let klasse = Rally.CLASSES[localStorage.getItem('parcours-klasse')] ? localStorage.getItem('parcours-klasse') : 'B';
-  const HINT = { agility: $('upHint').textContent, rally: 'Am besten das PDF, sonst Bild, Screenshot oder Foto. Schilder, Stationen, Start und Ziel werden gelesen. Wichtig ist, dass die Tabelle unter dem Feld mit drauf ist. Dein Plan bleibt auf diesem Gerät.' };
+  const HINT = { agility: $('upHint').textContent, rally: 'Am besten das PDF, sonst Bild, Screenshot oder Foto. Schilder, Hürden, Pylonen, Näpfe, Start und Ziel werden gelesen. Wichtig ist, dass die Tabelle unter dem Feld mit drauf ist. Dein Plan bleibt auf diesem Gerät.' };
   const pick = s => {
     sport = s; localStorage.setItem('parcours-sport', s); for (const b of $('sports').children) b.setAttribute('aria-pressed', b.dataset.s === s);
     $('classes').hidden = s !== 'rally'; $('orig').hidden = s !== 'rally'; $('test').hidden = s === 'rally'; $('upHint').textContent = HINT[s]; for (const b of $('classes').children) b.setAttribute('aria-pressed', b.dataset.k === klasse); list();
@@ -117,7 +117,8 @@
     const cv = document.createElement('canvas'); cv.width = r.F.width; cv.height = r.F.height; cv.getContext('2d').putImageData(new ImageData(r.F.data, cv.width, cv.height), 0, 0);
     create({ w: r.f.w, h: r.f.h, img: cv.toDataURL('image/jpeg', .72), obs: r.obs, name: src.name, ...(r.obs.length && { klasse: r.klasse }) }); src.id = C.id; render();
     const n = r.obs.filter(o => o.nums.length).length, c = r.obs.filter(o => o.check).length, m = r.miss, lack = ['start', 'ziel'].filter(k => !r.obs.some(o => o.code === k)).map(k => k === 'start' ? 'Start' : 'Ziel');
-    toast((note && !n ? note + ' ' : '') + (n ? `${n} Schilder erkannt, ${Rally.CLASSES[r.klasse].name}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + (c ? ` ${c} davon bitte prüfen (gelb).` : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Schilder gelesen. Ist die Tabelle mit Station und Schildnummer auf dem Bild? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.'));
+    const num2 = (k, a, b) => { const z = r.obs.filter(o => o.type === k).length; return z ? [`${z} ${z > 1 ? b : a}`] : []; }, gear = [...num2('sprung', 'Hürde', 'Hürden'), ...num2('pylone', 'Pylone', 'Pylonen'), ...num2('kegel', 'große Pylone', 'große Pylonen'), ...num2('schale', 'Napf', 'Näpfe')].join(', ');
+    toast((note && !n ? note + ' ' : '') + (n ? `${n} Schilder erkannt, ${Rally.CLASSES[r.klasse].name}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + (gear ? ` Dazu ${gear}.` : '') + (c ? ` ${c} ${c > 1 ? "Schilder" : "Schild"} bitte prüfen (gelb).` : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Schilder gelesen. Ist die Tabelle mit Station und Schildnummer auf dem Bild? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.'));
   }
   function recognize(w, h, note) {
     if (sport === 'rally') { const q = RallyRead.straighten(src.data, quad, w, h); signs(RallyRead.run(q.im, { f: q.f }), note); return; }
@@ -126,7 +127,7 @@
     const obs = r.obs.map(o => ({ type: o.type, nums: o.nums, x: o.x, y: o.y, rot: o.rot, line: o.line, check: o.check || undefined, unknown: o.unknown }));
     create({ w, h, img: url, obs, name: src.name });
     src.id = C.id; render();
-    const c = obs.filter(o => o.check).length; toast((note ? note + ' Falls das nicht stimmt, tippe auf „Feldgröße stimmt nicht“. ' : '') + (obs.length ? `${obs.length} Geräte erkannt.` + (c ? ` ${c} davon bitte prüfen (gelb).` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Geräte erkannt. Setze sie mit „Gerät hinzufügen“.'));
+    const c = obs.filter(o => o.check).length; toast((note ? note + ' Falls das nicht stimmt, tippe auf „Feldgröße stimmt nicht“. ' : '') + (obs.length ? `${obs.length} Geräte erkannt.` + (c ? ` ${c} ${c > 1 ? "Schilder" : "Schild"} bitte prüfen (gelb).` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Geräte erkannt. Setze sie mit „Gerät hinzufügen“.'));
   }
 
   /* ---------- Ecken setzen ---------- */

@@ -142,6 +142,38 @@
     const st = new Int32Array(W * H); for (let k = 0; k < m.length; k++) { const c = m[k]; if (!c) continue; let n = 0, a = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; st[n++] = k; m[k] = 0; while (n) { const q = st[--n], x = q % W, y = q / W | 0; a++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; for (const p of [x && q - 1, x < W - 1 && q + 1, q - W, q + W]) if (p > 0 && p < m.length && m[p] === c) { m[p] = 0; st[n++] = p; } } const w = (x1 - x0 + 1) / 30, h = (y1 - y0 + 1) / 30; if (Math.min(w, h) > .45 && Math.max(w, h) < 2.2 && Math.max(w, h) / Math.min(w, h) < 1.8) out.push({ c, w, h, fill: a / 900 / w / h, x: (x0 + x1) / 2, y: (y0 + y1) / 2 }); }
     return out;
   }
+  /* Geräte auf dem Feld, gelesen in doppelter Auflösung: Hürde = grüner oder roter Strich mit schwarzen Enden,
+   * Pylone = roter und Futterschale = gelber Punkt mit dunklem Rand, große Pylone = rot-weißer Kegel */
+  function things(G, signs) {
+    const W = G.width, H = G.height, D = G.data, U = 2 * window.Detect.PPM, out = [], dark = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return false; const i = (y * W + x) * 4; return Math.max(D[i], D[i + 1], D[i + 2]) < 115; };
+    const kind = (r, g, b) => r > 165 && g < 95 && b < 95 ? 1 : r > 170 && g > 140 && b < 120 && r - b > 90 ? 2 : g > 90 && g - r > 55 && g - b > 35 ? 3 : 0;
+    const parts = (m, reach) => { const L = [], st = new Int32Array(W * H); for (let k = 0; k < m.length; k++) { const c = m[k]; if (!c) continue; let n = 0; const p = []; st[n++] = k; m[k] = 0; while (n) { const q = st[--n], x = q % W, y = q / W | 0; p.push(q); for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) { const u = x + i, v = y + j; if (u < 0 || v < 0 || u >= W || v >= H) continue; const z = v * W + u; if (m[z] === c) { m[z] = 0; st[n++] = z; } } } if (p.length > 40) L.push({ c, p }); } return L; };
+    const box = p => { let x0 = W, x1 = 0, y0 = H, y1 = 0; for (const q of p) { const x = q % W, y = q / W | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0 + 1, h: y1 - y0 + 1 }; };
+    const shade = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return false; const i = (y * W + x) * 4; return Math.max(D[i], D[i + 1], D[i + 2]) < 185; }, kd = (x, y) => { const i = (Math.round(y) * W + Math.round(x)) * 4; return kind(D[i], D[i + 1], D[i + 2]); };
+    const plain = p => { const a = [0, 1, 2].map(k => med(p.map(q => D[q * 4 + k]))); return p.filter(q => Math.abs(D[q * 4] - a[0]) + Math.abs(D[q * 4 + 1] - a[1]) + Math.abs(D[q * 4 + 2] - a[2]) < 40).length > p.length * .72; };   // Punkte sind einfarbig, Schildbilder schattiert
+    const m = new Uint8Array(W * H), red = new Uint8Array(W * H); for (let i = 0; i < m.length; i++) { const a = D[i * 4], b = D[i * 4 + 1], c = D[i * 4 + 2]; m[i] = kind(a, b, c); red[i] = a > 110 && a - b > 45 && a - c > 45 && Math.abs(b - c) < 60 ? 1 : 0; }
+    for (const { c, p } of parts(m, 1)) {
+      const b = box(p), n = p.length;
+      if (c < 3 && Math.min(b.w, b.h) > .22 * U && Math.max(b.w, b.h) < .62 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.9 && n / (b.w * b.h) > .62 && (c === 1 || plain(p))) {
+        let rim = 0; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; const u = Math.cos(a), v = Math.sin(a); let e = 2, d = false; while (e < .5 * U && kd(b.x + u * e, b.y + v * e) === c) e += .7; for (let t = 0; t < 4 && !d; t += .7) d = shade(b.x + u * (e + t), b.y + v * (e + t)); if (d) rim++; }
+        if (rim > (Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.3 ? 13 : 11)) { out.push({ type: c === 1 ? 'pylone' : 'schale', x: b.x / U, y: b.y / U, rot: 0 }); continue; }
+      }
+      if (c === 2 || Math.hypot(b.w, b.h) < .5 * U) continue;             // Hürde: gerade, dünn, an beiden Enden ein schwarzer Querstrich
+      let sx = 0, sy = 0; for (const q of p) { sx += q % W; sy += q / W | 0; } sx /= n; sy /= n; let xx = 0, yy = 0, xy = 0; for (const q of p) { const x = q % W - sx, y = (q / W | 0) - sy; xx += x * x; yy += y * y; xy += x * y; }
+      const a = Math.atan2(2 * xy, xx - yy) / 2, u = Math.cos(a), v = Math.sin(a); let lo = 1e9, hi = -1e9, wide = 0; for (const q of p) { const x = q % W - sx, y = (q / W | 0) - sy, t = x * u + y * v; if (t < lo) lo = t; if (t > hi) hi = t; wide = Math.max(wide, Math.abs(y * u - x * v)); }
+      const L = (hi - lo) / U; if (L < .5 || L > 2.2 || wide > .13 * U) continue;
+      const cap = (t, s) => { let best = 0; for (let e = -.05; e <= .2; e += .025) { let k = 0; for (const o of [-.13, -.09, .09, .13]) if (dark(sx + (t + s * e * U) * u - o * U * v, sy + (t + s * e * U) * v + o * U * u)) k++; best = Math.max(best, k); } return best; };
+      if (cap(lo, -1) > 2 && cap(hi, 1) > 2) { const t = (lo + hi) / 2; out.push({ type: 'sprung', x: (sx + t * u) / U, y: (sy + t * v) / U, rot: a + Math.PI / 2 }); }
+    }
+    for (const { p } of parts(red, 9)) {                      // Kegel: läuft in einer Richtung schmal zu
+      const b = box(p); if (Math.max(b.w, b.h) < .42 * U || Math.max(b.w, b.h) > 1.1 * U || Math.min(b.w, b.h) < .16 * U || Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.12) continue;
+      const x = b.x / U, y = b.y / U; if (signs.some(o => Math.hypot(o.x - x, o.y - y) < 1.2) || out.some(o => Math.hypot(o.x - x, o.y - y) < .3)) continue;
+      const up = b.h >= b.w, N = up ? b.h : b.w, lo = new Array(N).fill(1e9), hi = new Array(N).fill(-1e9), y0 = up ? b.y - (b.h - 1) / 2 : b.x - (b.w - 1) / 2; for (const q of p) { const i = q % W, j = q / W | 0, t = Math.round((up ? j : i) - y0), e = up ? i : j; if (e < lo[t]) lo[t] = e; if (e > hi[t]) hi[t] = e; }
+      const span = (f, t) => { const l = []; for (let i = Math.floor(N * f); i < N * t; i++) if (hi[i] >= lo[i]) l.push(hi[i] - lo[i] + 1); return l.length ? med(l) : 0; }, e1 = span(0, .3), e2 = span(.7, 1), mi = span(.4, .6), g = Math.max(e1, e2), k = Math.min(e1, e2); if (!k || g / k < 1.45 || mi && (mi > g * 1.15 || mi < k * .7) || p.length / (b.w * b.h) < .25) continue;
+      out.push({ type: 'kegel', x, y, rot: 0 });
+    }
+    return out;
+  }
   // Schräg fotografierter Plan: anhand der vier Ecken geraderücken, die Tabelle darunter bleibt dabei
   function straighten(im, q, w, h) {
     const D = window.Detect, at = D.homography(w, h, q), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -164,7 +196,7 @@
     const mx = f.w / (f.x1 - f.x0), my = f.h / (f.y1 - f.y0), dots = pics.map(p => ({ x: (p.x - f.x0) * mx * P, y: (p.y - f.y0) * my * P, w: p.w * mx, h: p.h * my, r: p.w * mx * P * .47 })).filter(p => p.w > .3 && p.w < .6 && Math.abs(p.w - p.h) < .06 && p.x > 9 && p.y > 9 && p.x < W - 9 && p.y < H - 9), drawn = Math.abs(dots.length - max) <= Math.max(2, max * .15);
     // Stationskreise: im PDF oft einzelne Bilder, meist in der Reihenfolge der Stationen abgelegt; sonst im Bild gesucht
     const g = gray(F), rs = drawn ? dots : rings(F, g, W, H), sc = numbers(g, W, H, rs, max); if (drawn) sc.forEach((l, i) => { l[i + 1] += .25; }); const near = (n, p) => { let b = 0; rs.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.y - p.y) / P; if (d < 3) b = Math.max(b, (sc[i][n] - .45) * (1 - Math.max(0, d - 1.7) / 1.4)); }); return b; };
-    const show = c => c.code[0] === 'B' ? c.code.slice(-2) : c.code.slice(-3), list = []; for (let n = 1; n <= max; n++) list.push(t.map[n] ? show(t.map[n]) : '?'); const adds = [...new Set(Object.values(t.map).filter(c => c.add).map(c => 'Z' + c.add))], L = locate(F, flat(im, f, 2), list.concat(adds), t.fci, near);
+    const G = flat(im, f, 2), show = c => c.code[0] === 'B' ? c.code.slice(-2) : c.code.slice(-3), list = []; for (let n = 1; n <= max; n++) list.push(t.map[n] ? show(t.map[n]) : '?'); const adds = [...new Set(Object.values(t.map).filter(c => c.add).map(c => 'Z' + c.add))], L = locate(F, G, list.concat(adds), t.fci, near);
     const add = (n, x, y, rot, check) => { const c = t.map[n]; res.obs.push({ type: 'schild', code: c.code, ...(c.add && { add: c.add }), nums: [n], x: Math.min(f.w - .3, Math.max(.3, x)), y: Math.min(f.h - .3, Math.max(.3, y)), rot, ...((check || c.d < (Object.keys(t.map).length < max ? CUT2 : CUT)) && { check: true }) }); };
     const good = Object.entries(L.found).filter(([k, r]) => k[0] !== 'Z' && r.s > .6).length, want = new Set(Object.values(t.map).map(show)).size;
     // Schilder als Bilder im PDF; manche Pläne zerlegen jedes Schild in ungedrehte Streifen, dann bleibt die Blickrichtung geschätzt
@@ -186,6 +218,14 @@
     const a = pick(B.filter(b => b.c === (t.fci ? 3 : 1) && b.fill > .7 && b.w > .6 && b.h > .6), st(Math.min(...has))), z = pick(B.filter(b => b.c === (t.fci ? 3 : 2) && b.fill > .27 && b.fill < .58 && Math.max(b.w, b.h) > .7), st(last)), o1 = st(Math.min(...has)), o2 = st(last);
     if (a) res.obs.unshift({ type: 'schild', code: 'start', nums: [], x: a.x, y: a.y, rot: Math.atan2(o1.y - a.y, o1.x - a.x) });
     if (z) res.obs.push({ type: 'schild', code: 'ziel', nums: [], x: z.x, y: z.y, rot: Math.atan2(z.y - o2.y, z.x - o2.x) });
+    // Geräte aus dem Plan. Wo der Plan sie zeigt, stellt die App zu diesem Schild nichts mehr selbst dazu
+    const T = things(G, res.obs), by = (o, l, R) => T.filter(q => l.includes(q.type) && Math.hypot(q.x - o.x, q.y - o.y) < R).sort((p, q) => Math.hypot(p.x - o.x, p.y - o.y) - Math.hypot(q.x - o.x, q.y - o.y));
+    for (const o of res.obs) {
+      const k = Rally.kit(o).map(q => q[0]); if (!k.length) continue; const jump = k.includes('sprung'), l = jump ? by(o, ['sprung'], 13) : k.includes('kegel') ? by(o, ['kegel', 'pylone'], 13) : by(o, ['pylone', 'schale', 'kegel'], k.length > 1 ? 8 : 9);
+      if (l.length < Math.min(2, k.length) && !(jump && l.length)) continue; o.bare = true;
+      if (jump) for (const h of l.slice(0, k.length)) if (!h.of) { h.of = o; if (Math.cos(h.rot - o.rot) < 0) h.rot += Math.PI; }
+    }
+    res.things = T.length; for (const { of, ...q } of T) res.obs.push({ ...q, nums: [], x: Math.min(f.w - .2, Math.max(.2, q.x)), y: Math.min(f.h - .2, Math.max(.2, q.y)) });
     return res;
   }
   window.RallyRead = { run, field, gray, straighten, pics, words };
