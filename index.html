@@ -71,7 +71,7 @@
   <ol>
     <li>Such dir zwei feste Punkte am Boden, zum Beispiel Laterne und Pfosten oder zwei Hütchen, und miss den Abstand mit dem Maßband. Am besten 10 m oder mehr: je länger, desto genauer.</li>
     <li>Starte AR, tippe beide Punkte an und gib den gemessenen Abstand ein.</li>
-    <li>Schieb den Plan mit einem Finger dorthin, wo du ihn willst. Mit zwei Fingern drehst du ihn und änderst die Abstände. Die Geräte bleiben dabei in echter Größe.</li>
+    <li>Schieb den Plan mit einem Finger dorthin, wo du ihn willst. Mit zwei Fingern drehst du ihn und änderst die Abstände. Die Geräte bleiben dabei in echter Größe. Hast du ihn festgelegt, siehst du ihn im Vollbild, auch quer.</li>
     <li>Wandert das Bild unterwegs weg, geh zu A oder B und setze den Punkt neu.</li>
   </ol>
   <button id="arStart" class="btn big">AR starten</button>
@@ -82,14 +82,15 @@
 
 <div id="arUi" hidden>
   <div id="arPad" hidden></div>
+  <button id="arBack" hidden>‹ Zurück</button>
   <p id="arText" role="status"></p><span id="arCross"></span>
   <div id="arBottom">
     <button id="arPlace" class="btn big"></button>
     <div id="arDist" hidden><p id="arNum"></p><p id="arNote" role="status"></p>
       <div id="arKeys"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button><button>,</button><button>0</button><button aria-label="Löschen">⌫</button></div>
       <button id="arOk" class="btn big">Abstand übernehmen</button></div>
-    <div id="arMove" hidden><button id="arFix" class="btn big">Plan hier festlegen</button><div class="row small"><button id="arLen">Abstand A–B ändern</button><button id="arReset">Zurück auf Anfang</button></div></div>
-    <div id="arGo"><div class="row"><button id="arPrev" aria-label="Vorheriges Gerät">‹</button><button id="arDone">Steht</button><button id="arNext" aria-label="Nächstes Gerät">›</button></div>
+    <div id="arMove" hidden><button id="arFix" class="btn big">Plan hier festlegen</button><div class="row small"><button id="arFull2">Vollbild</button><button id="arLen">Abstand ändern</button><button id="arReset">Neu ausrichten</button></div></div>
+    <div id="arGo"><button id="arFull" class="btn big">Vollbild</button><div class="row"><button id="arPrev" aria-label="Vorheriges Gerät">‹</button><button id="arDone">Steht</button><button id="arNext" aria-label="Nächstes Gerät">›</button></div>
       <div class="row small"><button id="arFixA">A neu</button><button id="arFixB">B neu</button><button id="arAll">Beide neu</button></div><div class="row small"><button id="arShift">Plan verschieben</button><button id="arGhost">Nur Boden</button></div></div>
     <button id="arEnd">AR beenden</button>
   </div>

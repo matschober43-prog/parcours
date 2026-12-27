@@ -123,12 +123,14 @@
   function fixed() {                                           // Plan liegt: merken, wo A und B jetzt im Plan sind
     S.root.updateMatrixWorld(true); S.la = S.root.worldToLocal(S.a.clone()); S.lb = S.root.worldToLocal(S.b.clone()); S.moved = null; S.step = 'go'; ui();
   }
+  // Vollbild: nur Kamera und Parcours, dazu ein kleiner Knopf zurück
+  const full = on => { $('arUi').classList.toggle('full', on); $('arBack').hidden = !on; $('arPad').clear(); };
   function reset() { S.la = new THREE.Vector3(0, 0, 0); S.lb = new THREE.Vector3(S.D, 0, 0); S.s = 1; spread(); align(); ui(); }
 
   const say = t => { $('arText').textContent = t; };
   function ui() {
     const { step } = S, go = step === 'go', aim = /^(A|B|fixA|fixB)$/.test(step);
-    $('arGo').hidden = !go; $('arPlace').hidden = !aim; $('arDist').hidden = step !== 'dist'; $('arMove').hidden = $('arPad').hidden = step !== 'move'; $('arCross').hidden = !aim; S.box.visible = step === 'move'; $('arPad').clear();
+    $('arGo').hidden = !go; $('arPlace').hidden = !aim; $('arDist').hidden = step !== 'dist'; $('arMove').hidden = $('arPad').hidden = step !== 'move'; $('arCross').hidden = !aim; full(false); S.box.visible = step === 'move'; $('arPad').clear();
     if (step === 'A') { say('Such dir zwei feste Punkte, zum Beispiel Laterne und Pfosten. Ziele am Boden auf den ersten (A) und tippe.'); $('arPlace').textContent = 'Punkt A setzen'; }
     if (step === 'B') { say(`Geh langsam zum zweiten Punkt (B)${S.D ? `, ${de(S.D, 2)} m weiter` : ', je weiter weg, desto genauer'}. Ziele am Boden darauf und tippe.`); $('arPlace').textContent = 'Punkt B setzen'; }
     if (step === 'dist') { say('Wie weit sind A und B auseinander?'); dist(); }
@@ -160,7 +162,7 @@
     $('arGhost').onclick = () => { S.ghost = !S.ghost; $('arGhost').textContent = S.ghost ? 'Geräte zeigen' : 'Nur Boden'; pick(S.sel); };
     $('arFixA').onclick = () => { S.step = 'fixA'; ui(); }; $('arFixB').onclick = () => { S.step = 'fixB'; ui(); };
     $('arAll').onclick = () => { S.step = 'A'; S.moved = null; S.root.visible = S.ca.visible = S.cb.visible = false; ui(); };
-    $('arShift').onclick = () => { S.step = 'move'; ui(); }; $('arFix').onclick = fixed; $('arReset').onclick = reset; $('arLen').onclick = () => { fixed(); ask(); ui(); };
+    $('arShift').onclick = () => { S.step = 'move'; ui(); }; $('arFix').onclick = () => { fixed(); full(true); }; $('arFull').onclick = $('arFull2').onclick = () => full(true); $('arBack').onclick = () => full(false); $('arReset').onclick = reset; $('arLen').onclick = () => { fixed(); ask(); ui(); };
     $('arOk').onclick = distOk; $('arKeys').onclick = e => { const b = e.target.closest('button'); if (b) key(b.textContent); };
     $('arEnd').onclick = () => stop();                         // stop wird erst beim Start gesetzt
   }
@@ -207,10 +209,11 @@
     const XR8 = await loadEngine(); if (!XR8.XrController) await XR8.loadChunk('slam');
     show(true);
     const cv = document.createElement('canvas'); cv.id = 'arCanvas'; document.body.prepend(cv);
-    const fit = () => { const r = Math.min(devicePixelRatio, 2); cv.width = innerWidth * r; cv.height = innerHeight * r; }; fit(); addEventListener('resize', fit);
+    const fit = () => { const r = Math.min(devicePixelRatio, 2), w = Math.round((cv.clientWidth || innerWidth) * r), h = Math.round((cv.clientHeight || innerHeight) * r); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }; fit();
+    const ro = new ResizeObserver(fit), turn = () => { fit(); setTimeout(fit, 300); setTimeout(fit, 900); }; ro.observe(cv); addEventListener('resize', turn);   // das iPhone meldet die neue Größe nach dem Drehen verspätet
     const v = new THREE.Vector3(), o = new THREE.Vector3(); S = { view: () => XR8.Threejs.xrScene().camera };
-    stop = () => { XR8.stop(); XR8.clearCameraPipelineModules(); removeEventListener('resize', fit); cv.remove(); S = null; stop = () => {}; show(false); };
-    say('Kamera startet …'); for (const k of ['arPlace', 'arGo', 'arDist', 'arMove', 'arPad', 'arCross']) $(k).hidden = true;
+    stop = () => { XR8.stop(); XR8.clearCameraPipelineModules(); ro.disconnect(); removeEventListener('resize', turn); cv.remove(); S = null; stop = () => {}; show(false); };
+    say('Kamera startet …'); full(false); for (const k of ['arPlace', 'arGo', 'arDist', 'arMove', 'arPad', 'arCross']) $(k).hidden = true;
     XR8.XrController.configure({ disableWorldTracking: false });
     XR8.addCameraPipelineModules([
       XR8.GlTextureRenderer.pipelineModule(), XR8.Threejs.pipelineModule(), XR8.XrController.pipelineModule(),
