@@ -12,7 +12,7 @@
   const el = (n, a, ...k) => { const e = document.createElementNS(NS, n); for (const i in a) e.setAttribute(i, a[i]); e.append(...k); return e; };
   const btn = (t, f, c) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; if (c) b.className = c; return b; };
   const row = (...k) => { const d = document.createElement('div'); d.className = 'row'; d.append(...k); return d; };
-  const busy = async f => { $('busy').hidden = false; await new Promise(r => setTimeout(r, 60)); try { return await f(); } finally { $('busy').hidden = true; } };
+  const busy = async f => { $('busyText').textContent = 'Plan wird gelesen …'; $('busy').hidden = false; await new Promise(r => setTimeout(r, 60)); try { return await f(); } finally { $('busy').hidden = true; } };
   const at = (svg, e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
 
   /* ---------- Speichern ---------- */
@@ -134,8 +134,13 @@
           const im = new Image(), u = URL.createObjectURL(f); im.src = u; await im.decode(); URL.revokeObjectURL(u);
           const big = Math.max(im.naturalWidth, im.naturalHeight), k = sport === 'rally' ? Math.min(2.5, 2600 / big) : Math.min(1, 2200 / big); cv.width = im.naturalWidth * k; cv.height = im.naturalHeight * k; x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height);
         }
-        src = { data: x.getImageData(0, 0, cv.width, cv.height), url: cv.toDataURL('image/jpeg', .85), name: f.name.replace(/\.[^.]+$/, '') };
-        if (sport === 'rally') { const r = RallyRead.run(src.data, extra); if (r && r.obs.length && r.obs.filter(o => o.check).length + r.miss.length < r.obs.length * .4) { const f = r.f; quad = [[f.x0, f.y0], [f.x1, f.y0], [f.x1, f.y1], [f.x0, f.y1]]; $('fw').value = f.w; $('fh').value = f.h; $('frameGo').textContent = 'Schilder erkennen'; signs(r); return; } }                       // sonst: Ecken von Hand
+        src = { pdf: !!(extra.text && extra.text.length), data: x.getImageData(0, 0, cv.width, cv.height), url: cv.toDataURL('image/jpeg', .85), name: f.name.replace(/\.[^.]+$/, '') };
+        if (sport === 'rally') {
+          // erst wie einen sauberen Ausdruck lesen, sonst wie ein abfotografiertes Blatt: glattziehen, Schatten raus, Tabelle zuerst
+          const bad = r => r.obs.filter(o => o.check).length + r.miss.length, num = r => r ? r.obs.filter(o => o.nums.length).length : 0; let r = RallyRead.run(src.data, extra), p = null; const fine = r && r.obs.length && bad(r) < r.obs.length * .4;
+          if (!fine && !(extra.text && extra.text.length)) { p = await fromPhoto(); if (p && num(p) > 4 && num(p) - bad(p) * .5 > (r ? num(r) - bad(r) * .5 : 0)) { signs(p); return; } }
+          if (fine) { const f = r.f; quad = [[f.x0, f.y0], [f.x1, f.y0], [f.x1, f.y1], [f.x0, f.y1]]; $('fw').value = f.w; $('fh').value = f.h; $('frameGo').textContent = 'Schilder erkennen'; signs(r); return; }
+        }                       // sonst: Ecken von Hand
         const w = cv.width, h = cv.height, q = Detect.findFrame(src.data), box = q ? null : Detect.contentBox(src.data), s = q ? Detect.guessSize(src.data, q, glyph) : box;
         quad = q || (box && box.q) || [[w * .05, h * .08], [w * .95, h * .08], [w * .95, h * .92], [w * .05, h * .92]];
         $('frameGo').textContent = sport === 'rally' ? 'Schilder erkennen' : 'Geräte erkennen'; $('fw').value = s ? s.w : ''; $('fh').value = s ? s.h : '';
@@ -150,6 +155,10 @@
     const g = document.createElement('canvas'), B = S * 4; g.width = g.height = B; const k = g.getContext('2d', { willReadFrequently: true });
     k.fillStyle = '#000'; k.fillRect(0, 0, B, B); k.fillStyle = '#fff'; k.font = `${12.2 * z * 4}px Arial,Helvetica,sans-serif`; k.textAlign = 'center'; k.fillText(n, S * 2, S * 2 + 4.4 * z * 4);
     const a = k.getImageData(0, 0, B, B).data, o = []; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let v = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) v += a[((y * 4 + j) * B + x * 4 + i) * 4]; o.push(v); } return o;
+  }
+  async function fromPhoto(q, size) {        // abfotografierter Rally-Plan
+    $('busyText').textContent = 'Foto wird gelesen, das kann 10 bis 20 Sekunden dauern …'; await new Promise(r => setTimeout(r, 60));
+    try { const z = RallyRead.photo(src.data, q, size); if (!z) return null; if (!q) { quad = z.q; $('fw').value = z.f.w; $('fh').value = z.f.h; $('frameGo').textContent = 'Schilder erkennen'; } return RallyRead.run(z.im, { f: z.f, table: z.t, photo: true }); } catch (e) { console.error(e); return null; }
   }
   function signs(r, note) {        // gelesener Rally-Plan
     const cv = document.createElement('canvas'); cv.width = r.F.width; cv.height = r.F.height; cv.getContext('2d').putImageData(new ImageData(r.F.data, cv.width, cv.height), 0, 0);
@@ -181,7 +190,8 @@
       return;
     }
     const w = num($('fw').value), h = num($('fh').value); if (!(w >= 5 && w <= 100 && h >= 5 && h <= 100)) { toast('Gib Breite und Tiefe des Feldes in Metern ein.'); return; }
-    try { await busy(async () => recognize(w, h)); } catch (e) { console.error(e); toast('Das hat nicht geklappt. Prüfe die vier Ecken.'); }
+    try { await busy(async () => {
+        if (sport === 'rally' && !src.pdf) { const p = await fromPhoto(quad, [w, h]); if (p && p.obs.filter(o => o.nums.length).length > 4) { signs(p); return; } } recognize(w, h); }); } catch (e) { console.error(e); toast('Das hat nicht geklappt. Prüfe die vier Ecken.'); }
   };
 
   /* ---------- Gerätesymbole ---------- */
