@@ -7,11 +7,12 @@
   let S = null;                                            // laufende Sitzung
 
   // Baut den Parcours. Feldkoordinaten: x nach rechts, y vom Betrachter der Grundlinie weg.
-  // Größe der Tafel. Rally-Tafeln sind breiter als hoch, in einer Gruppe stehen sie übereinander: die erste Übung oben
+  // Größe der Tafel. Rally-Tafeln sind breiter als hoch, in einer Gruppe stehen sie wie die Schilder: nebeneinander von links nach rechts, hintereinander übereinander mit der ersten Übung oben
   function big(lab, o, v) {
     if (o.type !== 'schild') { lab.scale.setScalar(v); return; }
-    const img = lab.material.map.image, k = img.height / img.width, g = o.group, w = v * (g ? 1.25 : 1.5); lab.scale.set(w, w * k, 1);
-    if (g) { const h = (v > 1 ? v : .6) * 1.25 * k; lab.position.y = (g.deep ? .8 : .5) + lab.center.y * h + (g.n - 1 - g.i) * (h + .04); lab.renderOrder = v > .6 ? 11 : 10; }
+    const img = lab.material.map.image, k = img.height / img.width, g = o.group, row = g && !g.deep, w = row ? (v > 1 ? .9 : v > .6 ? .66 : .54) : v * (g ? 1.25 : 1.5); lab.scale.set(w, w * k, 1);
+    if (row) { lab.position.z = g.right + (g.i - (g.n - 1) / 2) * (v > 1 ? .93 : .57); lab.position.y = .55 + lab.center.y * w * k; lab.renderOrder = v > .6 ? 11 : 10; }
+    else if (g) { const h = (v > 1 ? v : .6) * 1.25 * k; lab.position.y = .8 + lab.center.y * h + (g.n - 1 - g.i) * (h + .04); lab.renderOrder = v > .6 ? 11 : 10; }
   }
   function world(course, live) {
     const T = THREE, root = new T.Group(), items = [];
