@@ -17,10 +17,11 @@
     // Rally Obedience, Bau in rally.js
     schild: { name: 'Schild', L: .24, W: .32, rally: true }, sprung: { name: 'Offene Hürde', L: .6, W: 1.24, rally: true },
     pylone: { name: 'Pylone', L: .25, W: .25, rally: true }, kegel: { name: 'Große Pylone', L: .4, W: .4, rally: true }, schale: { name: 'Futterschale', L: .26, W: .26, rally: true },
+    linie: { name: 'Linie', L: 1.4, W: .07, rally: true, flat: true }, kreis: { name: 'Kreis, 1 m um die Pylone', L: 2, W: 2, rally: true, flat: true },
   };
   const line = o => o.line || (o.type === 'tunnel' ? [0, 1, 2, 3, 4, 5, 6].map(i => [(i / 6 - .5) * (o.len || 5), 0]) : null);
   // Umriss am Boden in lokalen Koordinaten
-  const size = o => ({ L: o.type === 'tunnel' ? Math.abs(line(o)[6][0] - line(o)[0][0]) : TYPES[o.type].L, W: TYPES[o.type].W });
+  const size = o => ({ L: o.type === 'tunnel' ? Math.abs(line(o)[6][0] - line(o)[0][0]) : o.len || TYPES[o.type].L, W: TYPES[o.type].W });
 
   // Gerätemodelle liegen als schlankes Netz mit Farben in geraete.js. Jedes Gerät wird zu EINEM Netz verschmolzen, das hält AR flüssig.
   let raw = null, mat = null; const parts = {}, cache = {};
@@ -107,6 +108,7 @@
 
   // Bodenmarkierung: Umriss, Mittelkreuz und Pfeil in Laufrichtung
   function footprint(o, color) {
+    if (TYPES[o.type].flat) return new window.THREE.Group();
     const T = window.THREE, g = new T.Group(), { L, W } = size(o), m = new T.MeshBasicMaterial({ color, side: T.DoubleSide, transparent: true, opacity: .95 });
     const bar = (x, z, l, w) => { const b = new T.Mesh(new T.PlaneGeometry(l, w), m); b.rotation.x = -Math.PI / 2; b.position.set(x, .012, z); g.add(b); };
     if (o.type === 'tunnel') {

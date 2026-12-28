@@ -150,8 +150,8 @@
     const cv = document.createElement('canvas'); cv.width = r.F.width; cv.height = r.F.height; cv.getContext('2d').putImageData(new ImageData(r.F.data, cv.width, cv.height), 0, 0);
     create({ w: r.f.w, h: r.f.h, img: cv.toDataURL('image/jpeg', .72), obs: r.obs, name: src.name, ...(r.obs.length && { klasse: r.klasse }) }); src.id = C.id; render();
     const n = r.obs.filter(o => o.nums.length).length, c = r.obs.filter(o => o.check).length, m = r.miss, lack = ['start', 'ziel'].filter(k => !r.obs.some(o => o.code === k)).map(k => k === 'start' ? 'Start' : 'Ziel');
-    const num2 = (k, a, b) => { const z = r.obs.filter(o => o.type === k).length; return z ? [`${z} ${z > 1 ? b : a}`] : []; }, gear = [...num2('sprung', 'Hürde', 'Hürden'), ...num2('pylone', 'Pylone', 'Pylonen'), ...num2('kegel', 'große Pylone', 'große Pylonen'), ...num2('schale', 'Napf', 'Näpfe')].join(', ');
-    toast((note && !n ? note + ' ' : '') + (n ? `${n} Schilder erkannt, ${Rally.CLASSES[r.klasse].name}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + (gear ? ` Dazu ${gear}.` : '') + (c ? ` ${c} ${c > 1 ? "Schilder" : "Schild"} bitte prüfen (gelb).` : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Schilder gelesen. Ist die Tabelle mit Station und Schildnummer auf dem Bild? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.'));
+    const num2 = (k, a, b) => { const z = r.obs.filter(o => o.type === k).length; return z ? [`${z} ${z > 1 ? b : a}`] : []; }, gear = [...num2('sprung', 'Hürde', 'Hürden'), ...num2('pylone', 'Pylone', 'Pylonen'), ...num2('kegel', 'große Pylone', 'große Pylonen'), ...num2('schale', 'Napf', 'Näpfe'), ...num2('linie', 'Bodenlinie', 'Bodenlinien'), ...num2('kreis', 'Kreis', 'Kreise')].join(', ');
+    toast((note && !n ? note + ' ' : '') + (n ? `${n} Schilder erkannt, ${Rally.CLASSES[r.klasse].name}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + (gear ? ` Dazu ${gear}.` : '') + (c ? ` ${c} ${c > 1 ? "Schilder" : "Schild"} bitte prüfen (gelb).` : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (r.old ? ` Der Plan nutzt alte Schildnummern: ${r.old.map(([n, a, b]) => `Station ${n} ist jetzt ${b} statt ${a}`).join(', ')}.` : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Schilder gelesen. Ist die Tabelle mit Station und Schildnummer auf dem Bild? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.'));
   }
   function recognize(w, h, note) {
     if (sport === 'rally') { const q = RallyRead.straighten(src.data, quad, w, h); signs(RallyRead.run(q.im, { f: q.f }), note); return; }
@@ -197,8 +197,8 @@
   // Rally: Schild als Balken quer zur Laufrichtung, dazu seine Geräte in echter Größe
   function sign(o, on, k, lim) {
     const col = on ? '#e0106a' : o.check ? '#a86400' : '#0068d6', g = el('g', { transform: `translate(${o.x} ${o.y}) rotate(${o.rot / deg})` }), G = el('g', {}, g);
-    const put = (t, x, y) => { if (t === 'sprung') g.append(el('path', { d: `M${x} ${y - .6}V${y + .6}M${x - .3} ${y - .6}h.6M${x - .3} ${y + .6}h.6`, fill: 'none', stroke: col, 'stroke-width': .13, 'stroke-linecap': 'round' })); else g.append(el('circle', { cx: x, cy: y, r: t === 'kegel' ? .28 : .2, fill: t === 'schale' ? '#ffc928' : '#f0501a', stroke: col, 'stroke-width': .06 })); };
-    if (o.type !== 'schild') { put(o.type, 0, 0); g.append(el('circle', { r: 1, fill: 'transparent' })); return G; }
+    const put = (t, x, y) => { if (TYPES[t].flat) g.append(t === 'kreis' ? el('circle', { r: 1, fill: 'none', stroke: on ? col : '#e4002b', 'stroke-width': .1 }) : el('path', { d: `M${-o.len / 2 || -.7} 0H${o.len / 2 || .7}`, stroke: on ? col : '#e4002b', 'stroke-width': .12, 'stroke-linecap': 'round' })); else if (t === 'sprung') g.append(el('path', { d: `M${x} ${y - .6}V${y + .6}M${x - .3} ${y - .6}h.6M${x - .3} ${y + .6}h.6`, fill: 'none', stroke: col, 'stroke-width': .13, 'stroke-linecap': 'round' })); else g.append(el('circle', { cx: x, cy: y, r: t === 'kegel' ? .28 : .2, fill: t === 'schale' ? '#ffc928' : '#f0501a', stroke: col, 'stroke-width': .06 })); };
+    if (o.type !== 'schild') { put(o.type, 0, 0); if (o.auto) return G; g.append(o.type === 'linie' ? el('rect', { x: -(o.len || 1.4) / 2, y: -.5, width: o.len || 1.4, height: 1, fill: 'transparent' }) : el('circle', { r: 1, fill: 'transparent' })); return G; }
     for (const [t, x, y] of Rally.kit(o)) put(t, x, y);
     g.append(el('rect', { x: -.16, y: -.5, width: .32, height: 1, rx: .08, fill: col }), el('path', { d: 'M-1.3 0h.75m-.28-.28l.32.28-.32.28', fill: 'none', stroke: col, 'stroke-width': .13, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), el('circle', { r: 1.1, fill: 'transparent' }));
     const s = Rally.get(o), n = o.nums.join('/'), c = Math.cos(o.rot), q = Math.sin(o.rot), text = s.set ? s.short + (o.add || '') : s.short, f = 1.15 * k, a = n ? Math.max(1.3, .4 + n.length * .62) * k : 0, b = (.5 + text.length * .58) * k, w = a + b, h = 1.45 * k, y = o.y + c * (.75 + h / 2) + Math.abs(q) * .1, x = Math.min(lim + 1 - w / 2, Math.max(w / 2 - 1, o.x - q * (.75 + w / 2)));
@@ -254,6 +254,8 @@
     } else kids.push(hint(TYPES[o.type].name));
     kids.push(row(btn('↺ 15°', turn(-15)), btn('15° ↻', turn(15)), btn('90° ↻', turn(90))));
     if (Rally.kit(o).length) kids.push(row(btn('Hund ' + (o.side === 1 ? 'rechts' : 'links'), edit(() => { o.side = o.side === 1 ? -1 : 1; })), btn('Geräte einzeln verschieben', edit(() => { const c = Math.cos(o.rot), n = Math.sin(o.rot); for (const [t, x, y] of Rally.kit(o)) C.obs.push({ type: t, nums: [], x: o.x + x * c - y * n, y: o.y + x * n + y * c, rot: o.rot }); o.bare = true; }))));
+    if (o.type === 'linie') { const L = o.len || 1.4, by = d => edit(() => { o.len = Math.min(15, Math.max(.5, Math.round((L + d) * 10) / 10)); }); kids.push(row(btn('Kürzer', by(-.5)), hint(`${de(L)} m`), btn('Länger', by(.5)))); }
+    if (S && Rally.MARKED.includes(o.code)) kids.push(row(btn(o.nomark ? 'Bodenlinien einschalten' : 'Bodenlinien ausschalten', edit(() => { if (o.nomark) delete o.nomark; else o.nomark = true; }))));
     kids.push(row(btn('Löschen', () => { mark(); C.obs.splice(sel, 1); sel = -1; save(); drawPlan(); }, 'del'), btn('Schild hinzufügen', () => choose(addSign)), btn('Fertig', () => { sel = -1; drawPlan(); }, 'btn'))); P.replaceChildren(...kids);
   }
 
@@ -263,8 +265,9 @@
     const k = Math.max(.45, Math.min(1, vb[2] / 40)), kids = [el('rect', { width: C.w, height: C.h, fill: '#fff' })];
     if (C.img) kids.push(el('image', { href: C.img, width: C.w, height: C.h, preserveAspectRatio: 'none', opacity: .75 }));
     else for (let i = 0; i <= Math.max(C.w, C.h); i += 5) { if (i <= C.w) kids.push(el('path', { d: `M${i} 0V${C.h}`, stroke: '#d3dbe4', 'stroke-width': .05 })); if (i <= C.h) kids.push(el('path', { d: `M0 ${i}H${C.w}`, stroke: '#d3dbe4', 'stroke-width': .05 })); }
-    if (rally()) kids.push(track(C.obs));
-    C.obs.forEach((o, i) => { const g = symbol(o, i === sel, k, C.w); g.dataset.i = i; kids.push(g); });
+    if (rally()) kids.push(track(C.obs), ...Rally.marks(C.obs).map(o => symbol(o, false, k, C.w)));
+    const low = C.obs.map((o, i) => [o, i]).sort((a, b) => !TYPES[a[0].type].flat - !TYPES[b[0].type].flat);      // Linien und Kreise zuunterst, damit Geräte antippbar bleiben
+    low.forEach(([o, i]) => { const g = symbol(o, i === sel, k, C.w); g.dataset.i = i; kids.push(g); });
     const o = C.obs[sel];
     if (o && o.type === 'tunnel') { const l = Models.line(o), c = Math.cos(o.rot), n = Math.sin(o.rot); [0, 3, 6].forEach(j => kids.push(Object.assign(el('circle', { cx: o.x + l[j][0] * c - l[j][1] * n, cy: o.y + l[j][0] * n + l[j][1] * c, r: .8 * k, fill: '#fff', stroke: '#e0106a', 'stroke-width': .2 }), { _h: j }))); }
     s.replaceChildren(...kids); panel();
@@ -332,7 +335,10 @@
     }
     return l;
   }
-  const placed = () => tight().map(o => ({ ...o, ...(C.klasse === 'F' && { fci: true }), y: C.place.H - o.y, rot: -o.rot })).sort((a, b) => rally() ? rank(a) - rank(b) : (a.nums[0] || 99) - (b.nums[0] || 99));
+  // Bodenlinien nach dem Regelwerk für die Schilder auf dem Platz, und zwar dieselben, die auch der Plan zeigt
+  const ground = l => { if (!rally()) return []; const has = new Set(Rally.marks(C.obs).map(m => m.key)); return Rally.marks(l).filter(m => has.has(m.key)); };
+  const everything = () => { const l = tight(); return l.concat(ground(l)); };
+  const placed = () => everything().map(o => ({ ...o, ...(C.klasse === 'F' && { fci: true }), y: C.place.H - o.y, rot: -o.rot })).sort((a, b) => rally() ? rank(a) - rank(b) : (a.nums[0] || 99) - (b.nums[0] || 99));
   function corners(o) { const c = Math.cos(o.rot), n = Math.sin(o.rot), { L, W } = Models.size(o), l = o.type === 'tunnel' ? Models.line(o).flatMap(p => [[p[0], p[1] - .3], [p[0], p[1] + .3]]) : [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]]; for (const [t, x, y] of Rally.kit(o)) for (const a of [-1, 1]) for (const b of [-1, 1]) l.push([x + a * TYPES[t].L / 2, y + b * TYPES[t].W / 2]); return l.map(([u, v]) => [o.x + u * c - v * n, o.y + u * n + v * c]); }
   // Platz, den der Hund am Zaun braucht: Sprünge m Meter in Laufrichtung davor und dahinter (seitlich dürfen sie nah stehen),
   // Steg, A-Wand und Wippe rundum 1 m, falls er herunterspringt, Tunnel und Slalom 1 m vor den Öffnungen.
@@ -340,6 +346,7 @@
   function zone(o, m) {
     const c = Math.cos(o.rot), n = Math.sin(o.rot), { L, W } = Models.size(o), put = l => l.map(([u, v]) => [o.x + u * c - v * n, o.y + u * n + v * c]);
     // Rally: 1,2 m Arbeitsbereich vor und neben dem Schild, 2 m Landeplatz am Sprung, 1 m um Pylonen herum
+    if (TYPES[o.type].flat) return corners(o);
     if (TYPES[o.type].rally) { const s = o.side === 1 ? 1 : -1, l = o.type === 'schild' ? [[-1.2, 0], [0, s * 1.2]] : []; for (const [t, x, y] of o.type === 'schild' ? Rally.kit(o) : [[o.type, 0, 0]]) { const a = t === 'sprung' ? m : 1, b = t === 'sprung' ? .6 : 1; l.push([x - a, y - b], [x + a, y - b], [x + a, y + b], [x - a, y + b]); } return corners(o).concat(put(l)); }
     if (o.type === 'tunnel') { const l = Models.line(o), k = l.length - 1, out = (p, q) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1; return [p[0] + (p[0] - q[0]) / d, p[1] + (p[1] - q[1]) / d]; }; return corners(o).concat(put([out(l[0], l[1]), out(l[k], l[k - 1])])); }
     const a = L / 2 + (JUMPS.includes(o.type) ? m : 1), b = HIGH.includes(o.type) ? W / 2 + 1 : .3; return corners(o).concat(put([[-a, -b], [a, -b], [a, b], [-a, b]]));
@@ -350,8 +357,8 @@
     const p = C.place, s = $('fieldSvg'), items = onField(); s.setAttribute('viewBox', `-2.5 -1.5 ${p.W + 5} ${p.H + 4.5}`);
     const kids = [el('rect', { width: p.W, height: p.H, fill: '#eef3f9', stroke: '#38d6ff', 'stroke-width': .2 })];
     for (let i = 5; i < Math.max(p.W, p.H); i += 5) { if (i < p.W) kids.push(el('path', { d: `M${i} 0V${p.H}`, stroke: '#c9d4e0', 'stroke-width': .08 })); if (i < p.H) kids.push(el('path', { d: `M0 ${p.H - i}H${p.W}`, stroke: '#c9d4e0', 'stroke-width': .08 })); }
-    if (rally()) kids.push(track(items));
-    const out = [], tight = []; for (const o of items) { const off = l => l.some(c => c[0] < 0 || c[1] < 0 || c[0] > p.W || c[1] > p.H), bad = off(corners(o)), near = !bad && p.fence !== false && off(zone(o, 2)); if (bad || near) (bad ? out : tight).push(o.nums.join('/') || (o.type === 'schild' ? Rally.get(o).name : TYPES[o.type].name)); kids.push(symbol({ ...o, check: bad || near }, false, Math.max(.6, Math.min(1, p.W / 45)))); }
+    if (rally()) kids.push(track(items), ...ground(items).map(o => symbol(o, false, 1, p.W)));
+    const out = [], tight = []; for (const o of items) { if (TYPES[o.type].flat) { kids.push(symbol(o, false, 1, p.W)); continue; } const off = l => l.some(c => c[0] < 0 || c[1] < 0 || c[0] > p.W || c[1] > p.H), bad = off(corners(o)), near = !bad && p.fence !== false && off(zone(o, 2)); if (bad || near) (bad ? out : tight).push(o.nums.join('/') || (o.type === 'schild' ? Rally.get(o).name : TYPES[o.type].name)); kids.push(symbol({ ...o, check: bad || near }, false, Math.max(.6, Math.min(1, p.W / 45)))); }
     kids.push(Object.assign(el('text', { x: p.W / 2, y: p.H + 2.3, 'font-size': 1.3, 'text-anchor': 'middle', fill: '#a3b1c2' }), { textContent: 'vorn, hier stehst du' })); s.replaceChildren(...kids);
     const m = $('fieldMsg'), gap = rally() ? close(items) : []; m.className = out.length || tight.length || gap.length ? 'warn' : ''; m.textContent = out.length || tight.length || gap.length ? [out.length && `Ragt über den Platz hinaus: ${out.join(', ')}`, tight.length && `Zu nah am Zaun: ${tight.join(', ')} ${rally() ? '(am Schild etwa 1,20 m Platz, am Sprung 2 m)' : '(Sprünge brauchen etwa 2 m Landeplatz, Steg, A-Wand und Wippe 1 m)'}`, gap.length && 'Zu dicht: ' + gap.slice(0, 4).join(', ')].filter(Boolean).join('. ') : `Alles passt auf ${de(p.W)} × ${de(p.H)} m.`;
     if (document.activeElement !== $('pw')) $('pw').value = p.W; if (document.activeElement !== $('ph')) $('ph').value = p.H;

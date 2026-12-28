@@ -251,12 +251,36 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
   const KIT = {
     'B-018': line('ppp', .5, 1.5), 'B-019': line('ppp', .5, 1.5), 'B-026': line('ppp', .5, 1.5), 'B-027': line('ppp', .5, 1.5), 'B-020': line('pppp', .5, 1.5), 'B-021': line('pppp', .5, 1.5),
     'B-022': rhomb('schale', .5, 3, 1.5), '1-117': rhomb('schale', .5, 3, 1.5), '1-111': line('pssp', .5, 1.5), '2-220': line('pssp', .5, 1.5), '1-126': line('pp', .3, 1.5),
-    '2-217': d => [['sprung', 2, d * 1.6]], '2-218': d => [['sprung', 2, d * 1.2]], '3-302': d => [['sprung', 2, d * 1.6], ['sprung', 6.5, d * 1.6]], '3-313': d => [['sprung', 5, d * 2.4]], '3-314': d => [['sprung', 5, d * 3]],
+    '2-217': d => [['sprung', 2, d * 1.6]], '2-218': d => [['sprung', 2, d * 1.2]], '3-302': d => [['sprung', 2, d * 1.6], ['sprung', 6.5, d * 1.6]], '3-313': d => [['sprung', 5, d * 3.7]], '3-314': d => [['sprung', 5, d * 2.4]],
     '2-233': d => [['kegel', 1.5, d * .6]], '3-324': d => [['kegel', 2, d * 3.5]],
     F119: line('ppp', 1.5, 1.75), F120: line('ppp', 1.5, 1.75), F121: line('pppp', 1.5, 1.75), F122: line('pppp', 1.5, 1.75), F221: rhomb('pylone', 1.5, 2.75, 1.75),
     F222: d => [['sprung', 2, d * 1.6]], F320: d => [['sprung', 2, d * 1.6], ['sprung', 6, d * 1.6]], F420: d => [['sprung', 2, d * 1.2]], F421: d => [['sprung', -4, d * 2.5]],
     F319: rec, F408: rec, F409: rec, F410: d => [['kegel', 2, d * 3.5], ...rec(d)], F411: rec, F417: () => [['kegel', 1.5, 0]], F418: () => [['kegel', 1.5, 0]],
   };
+  /* Markierungen am Boden nach VDH-Regelwerk 2027, 3.7, und FCI 4.7:
+   * 313: Linie neben dem Laufweg, 1,80 m neben der Hürde, der Mensch bleibt außerhalb. 324 und FCI 410: Kreis mit 1 m Radius um die Pylone.
+   * 301, 314, 324, 329 und der Abruf danach: seitliche Linie am Arbeitsbereich, auf der Seite, zu der es schräg weitergeht.
+   * 308, 320, 321: Querlinie nach 2/3 des Wegs, bis dorthin muss der Hund liegen.
+   * Zeigt der Plan an dieser Stelle selbst eine Linie oder einen Kreis, gilt der Plan. y zeigt nach unten. */
+  const RECALL = ['2-214', '2-215', '2-216', '3-319'];
+  function marks(obs) {
+    const out = [], own = obs.filter(o => o.type === 'linie' || o.type === 'kreis'), S = obs.filter(o => o.type === 'schild' && o.nums.length), at = n => S.find(o => o.nums.includes(n));
+    const glob = (o, x, y) => { const c = Math.cos(o.rot), s = Math.sin(o.rot); return { x: o.x + x * c - y * s, y: o.y + x * s + y * c }; }, loc = (o, p) => { const c = Math.cos(o.rot), s = Math.sin(o.rot), u = p.x - o.x, v = p.y - o.y; return { x: u * c + v * s, y: v * c - u * s }; };
+    const near = (o, t, R) => { const l = kit(o).filter(k => k[0] === t).map(k => glob(o, k[1], k[2])).concat(obs.filter(q => q.type === t && !q.nums.length && Math.hypot(q.x - o.x, q.y - o.y) < R)); const f = q => Math.hypot(q.x - o.x, q.y - o.y) + (loc(o, q).x < 0 ? 5 : 0); return l.sort((a, b) => f(a) - f(b))[0]; };      // lieber vor als hinter dem Schild
+    const line = (o, x, y, len, a = 0, R = 2.8) => { const p = glob(o, x, y), rot = o.rot + a; if (!own.some(q => q.type === 'linie' && Math.hypot(q.x - p.x, q.y - p.y) < R && (!a || Math.abs(Math.cos(q.rot - rot)) > .7))) out.push({ type: 'linie', nums: [], auto: true, key: o.nums[0] + '/' + (a ? 'q' : len > 1.4 ? 'l' : x < 0 ? 'b' : 'a'), ...p, rot, len }); };
+    for (const o of S) {
+      if (o.nomark) continue; const c = o.code, d = o.side || -1, n = o.nums[0], next = at(n + 1), prev = at(n - 1);
+      if (c === '3-324' || c === 'F410') { const k = near(o, 'kegel', 9); if (k && !own.some(q => q.type === 'kreis' && Math.hypot(q.x - k.x, q.y - k.y) < 1)) out.push({ type: 'kreis', nums: [], auto: true, key: n + '/k', x: k.x, y: k.y, rot: 0 }); }
+      if (c === '3-313') { const j = near(o, 'sprung', 13); if (j && !own.some(q => q.type === 'linie' && q.len > 2.5 && Math.hypot(q.x - o.x, q.y - o.y) < 7)) { const p = loc(o, j), s = Math.sign(p.y) || d, e = Math.max(3, p.x + .7); if (p.x > 1) line(o, (.6 + e) / 2, p.y - s * 2.42, e - .6, 0, 4); } }
+      const side = c === '3-324' ? near(o, 'kegel', 9) : c === '3-314' ? near(o, 'sprung', 13) || next : c === '3-301' || c === '3-329' ? next : null;
+      if (side) { const p = loc(o, side), s = Math.sign(p.y); if (Math.abs(p.y) > .5) { const w = next && loc(o, next), z = w && Math.abs(w.y) > 1.3 * Math.abs(w.x) ? { ...o, rot: o.rot + Math.sign(w.y) * Math.PI / 2 } : o, e = z === o ? s : Math.sign(loc(z, side).y); line(z, z === o && w && w.x < 0 ? -1.1 : 1.1, z === o ? d * .5 + s * .7 : e * .7, 1.4, 0, 3.4);     // geht es zurück, liegt die Linie auf dem Rückweg
+        
+        if (next && RECALL.includes(next.code) && !next.nomark) { const q = loc(next, c === '3-314' || c === '3-324' ? side : o), t = Math.sign(q.y); if (Math.abs(q.y) > .5) line(next, -1.1, (next.side || -1) * .5 + t * .7, 1.4); } } }
+      if (['3-308', '3-320', '3-321'].includes(c) && prev) { const p = loc(o, prev); if (p.x < -2.5 && p.x > -16) line(o, p.x / 3, d * .5, 1.4, Math.PI / 2, 3.5); }
+    }
+    return out;
+  }
+  const MARKED = ['3-301', '3-308', '3-313', '3-314', '3-320', '3-321', '3-324', '3-329', 'F410', ...RECALL];
   /* Mehrschildübungen: bis zu 3 Schilder stehen direkt neben- oder untereinander an einer Station (VDH-Regelwerk 2027, Seite 18).
    * Pläne zeichnen sie zu groß und deshalb mit Lücken. Zusammen gehören aufeinanderfolgende Nummern mit gleicher Blickrichtung,
    * deren nächstes Schild rechts daneben oder davor liegt. Steht es in Laufrichtung dahinter, ist es eine eigene Station.
@@ -377,8 +401,12 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     if (t === 'sprung') { for (const s of [-1, 1]) { add(new T.BoxGeometry(.04, 1, .04), '#f4f4f4', 0, .5, s * .6); add(new T.BoxGeometry(.6, .03, .05), '#f4f4f4', 0, .015, s * .6); } add(new T.BoxGeometry(.03, .015, 1.2), '#f4f4f4', 0, .008, 0); for (let i = 0; i < 5; i++) { const b = add(new T.CylinderGeometry(.02, .02, .236, 12), i % 2 ? '#ffffff' : '#d6241e', 0, .3, (i - 2) * .236); b.rotation.x = Math.PI / 2; } }
     return g;
   }
+  // Linie oder Kreis flach auf dem Boden, 6 cm breit
+  function chalk(o) {
+    const T = THREE, m = new T.Mesh(o.type === 'kreis' ? new T.RingGeometry(.97, 1.03, 64) : new T.PlaneGeometry(o.len || 1.4, .06), lam('#e4002b')), g = new T.Group(); m.rotation.x = -Math.PI / 2; m.position.y = .02; m.userData.top = true; g.add(m); return g;
+  }
   function build(o) {
-    const T = THREE, g = new T.Group(); if (o.type !== 'schild') { g.add(prop(o.type, 0, 0)); return g; }
+    if (o.type === 'linie' || o.type === 'kreis') return chalk(o); const T = THREE, g = new T.Group(); if (o.type !== 'schild') { g.add(prop(o.type, 0, 0)); return g; }
     // Schilderhalter: Keil aus weißem Kunststoff, 31 cm breit, vorn eine Leiste, hinten eine Stütze. Es gibt sie 14, 10 und 6 cm hoch.
     // Einzeln steht immer der hohe. Hintereinander: hinten hoch, dann mittel, vorne flach. Jeder liegt vorn auf der Hinterkante des nächsten auf.
     const t = o.group, k = t && t.deep ? t.i : 0, rear = [.14, .1, .06][k], front = t && t.deep && k < t.n - 1 ? [.14, .1, .06][k + 1] : 0, P = .22, lean = Math.asin((rear - front) / P);
@@ -402,6 +430,6 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     else if (s.set || o.add) fit(x, s.name + (o.add ? ` + ${o.add}) ${ADD[o.add]}` : ''), 320, 226, 590, 120, 62);
     const m = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); m.scale.set(1.24, 1.24 * H / 640, 1); m.center.set(.5, H > 360 ? .28 : .5); m.renderOrder = 10; return m;
   }
-  const NAMES = { pylone: 'Pylone', kegel: 'Große Pylone', schale: 'Futterschale', sprung: 'Offene Hürde' };
-  window.Rally = { SIGNS, CLASSES, ADD, NAMES, signs, kit, groups, slots, get, face, build, label, load, restore, forget, count };
+  const NAMES = { pylone: 'Pylone', kegel: 'Große Pylone', schale: 'Futterschale', sprung: 'Offene Hürde', linie: 'Linie am Boden', kreis: 'Kreis um Pylone' };
+  window.Rally = { SIGNS, CLASSES, ADD, NAMES, MARKED, signs, kit, marks, groups, slots, get, face, build, label, load, restore, forget, count };
 })();

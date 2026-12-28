@@ -31,7 +31,7 @@
   const key = (c, fci) => { const m = /^0*(\d{1,3})\s*([a-e])?$/i.exec(c); if (!m) return null; const n = m[1].padStart(3, '0'), k = fci ? 'F' + n : (n < 100 ? 'B-' : n[0] + '-') + n; return Rally.SIGNS[k] ? { code: k, add: m[2] && m[2].toLowerCase() } : null; };
   function tableText(text, f) {
     const all = text.map(t => t.s).join(' '), fci = /FCI/i.test(all), T = text.filter(t => (t.y > f.y1 - 4 || t.x > f.x1 - 4) && Math.abs(t.r) < .1), out = {};
-    for (const a of T) { const n = /^(\d{1,2})$/.exec(a.s.trim()); if (!n || +n[1] < 1 || +n[1] > 30) continue; const r = T.filter(b => b !== a && Math.abs(b.y - a.y) < a.h * .7 && b.x > a.x + 2 && b.x < a.x + f.w * .11 * (f.x1 - f.x0) / f.w).sort((p, q) => p.x - q.x)[0], k = r && (key(r.s.trim(), fci) || key(r.s.trim().split(/\s/)[0], fci)); if (k && !out[n[1]]) out[n[1]] = k; }
+    for (const a of T) { const n = /^(\d{1,2})$/.exec(a.s.trim()); if (!n || +n[1] < 1 || +n[1] > 30) continue; const r = T.filter(b => b !== a && Math.abs(b.y - a.y) < a.h * .7 && b.x > a.x + 2 && b.x < a.x + f.w * .11 * (f.x1 - f.x0) / f.w).sort((p, q) => p.x - q.x)[0], k = r && (key(r.s.trim(), fci) || key(r.s.trim().split(/\s/)[0], fci)); if (k && !out[n[1]]) { out[n[1]] = k; if (k.code === '1-116' && T.some(b => /doppelkehrt/i.test(b.s) && Math.abs(b.y - r.y) < a.h * .7 && b.x >= r.x && b.x < r.x + f.w * .2 * (f.x1 - f.x0) / f.w)) k.old = 'B-036'; } }
     const c = /Klasse:?\s*([B123S])\b/i.exec(all); return { fci, klasse: fci ? 'F' : c ? c[1].toUpperCase() : null, map: out };
   }
   /* ---------- Schilder suchen ---------- */
@@ -131,7 +131,7 @@
     for (const c of C) { const n = Math.max(1, Math.round(c.w / c.h / .64)); if (n > 3) continue; for (let i = 0; i < n; i++) { const a = c.x0 + c.w * i / n, b = c.x0 + c.w * (i + 1) / n, S = shape(get, a, c.y0, b, c.y1), v = {}; for (const t of F) { let q = 0; for (let z = 0; z < t.v.length; z++) q += t.v[z] * S.v[z]; q -= Math.min(.5, Math.abs(S.r - t.r) * .45); if (!(v[t.d] > q)) v[t.d] = q; } L.push({ x0: a, x1: b, y: c.y1, h: c.h, v }); } }
     // Ziffern zu Zeichenketten verbinden
     L.sort((a, b) => a.x0 - b.x0); const used = new Set(), W2 = []; for (const a of L) { if (used.has(a)) continue; const w = [a]; used.add(a); for (;;) { const l = w[w.length - 1], b = L.find(q => !used.has(q) && q.x0 >= l.x1 - 1 && q.x0 - l.x1 < l.h * .42 && Math.abs(q.y - l.y) < l.h * .25 && Math.abs(q.h - a.h) < a.h * .45); if (!b) break; w.push(b); used.add(b); } W2.push({ w, x0: a.x0, x1: w[w.length - 1].x1, y: a.y, h: a.h }); }
-    const num = (w, t) => t.length === w.length ? [...t].reduce((s, d, i) => s + (w[i].v[d] || 0), 0) / t.length : -1, codes = new Set(Object.keys(Rally.SIGNS).filter(k => /\d{3}$/.test(k)).map(k => k.slice(-3))), alt = new Map([...codes].flatMap(k => { const e = Object.keys(Rally.SIGNS).some(q => /^\d-|^B-/.test(q) && q.endsWith(k) && Rally.SIGNS[q].add) ? ['', ...'abcde'] : ['']; return k[0] === '0' ? [[String(+k), e], [k.slice(1), e]] : [[k, e]]; }));
+    const num = (w, t) => t.length === w.length ? [...t].reduce((s, d, i) => s + (w[i].v[d] || 0), 0) / t.length : -1, codes = new Set(Object.keys(Rally.SIGNS).filter(k => /\d{3}$/.test(k)).map(k => k.slice(-3))), alt = new Map([...codes].flatMap(k => { const e = Object.keys(Rally.SIGNS).some(q => /^\d-|^B-/.test(q) && q.endsWith(k) && Rally.SIGNS[q].add) || k === '302' ? ['', ...'abcde'] : ['']; return k[0] === '0' ? [[String(+k), e], [k.slice(1), e]] : [[k, e]]; }));
     const A = [], taken = new Set(); for (const a of W2) { if (a.w.length > 2 || taken.has(a)) continue; let n = 0, s = 0; for (let k = 1; k <= 30; k++) { const v = num(a.w, String(k)); if (v > s) { s = v; n = k; } } if (s < .62) continue; const b = W2.filter(q => q !== a && Math.abs(q.y - a.y) < a.h * .5 && q.x0 > a.x1 + a.h * .9 && q.x0 - a.x1 < a.h * 9).sort((p, q) => p.x0 - q.x0)[0]; if (!b || b.w.length > 4) continue; let c = null, cs = 0, c2 = 0; for (const [t, E] of alt) for (const e of E) { const v = num(b.w, t + e) - (e ? .03 : 0) - (t[0] === '0' ? .08 : 0); if (v > cs) { c2 = cs; cs = v; c = t + e; } else if (v > c2) c2 = v; } if (cs > .6) { taken.add(b); A.push({ n, s, c, cs, d: cs - c2, h: a.h, x: a.x0, y: a.y }); } }
     for (const a of A.sort((p, q) => q.s + q.cs - p.s - p.cs)) if (!out[a.n]) out[a.n] = a;
     return out;
@@ -141,6 +141,14 @@
     const D = F.data, m = new Uint8Array(W * H), out = []; for (let i = 0; i < W * H; i++) { const r = D[i * 4], g = D[i * 4 + 1], b = D[i * 4 + 2]; m[i] = r > 170 && g > 120 && b < 110 ? 1 : r > 140 && g < 90 && b < 90 ? 2 : b > 90 && r < 90 && g < 90 && b - r > 50 ? 3 : 0; }
     const st = new Int32Array(W * H); for (let k = 0; k < m.length; k++) { const c = m[k]; if (!c) continue; let n = 0, a = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; st[n++] = k; m[k] = 0; while (n) { const q = st[--n], x = q % W, y = q / W | 0; a++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; for (const p of [x && q - 1, x < W - 1 && q + 1, q - W, q + W]) if (p > 0 && p < m.length && m[p] === c) { m[p] = 0; st[n++] = p; } } const w = (x1 - x0 + 1) / 30, h = (y1 - y0 + 1) / 30; if (Math.min(w, h) > .45 && Math.max(w, h) < 2.2 && Math.max(w, h) / Math.min(w, h) < 1.8) out.push({ c, w, h, fill: a / 900 / w / h, x: (x0 + x1) / 2, y: (y0 + y1) / 2 }); }
     return out;
+  }
+  /* Rote Markierungslinien: Stücke auf einer Geraden zusammensetzen, denn Pfeile laufen darüber. Rote Rahmen um Schildgruppen
+   * haben Ecken: Trifft das Ende eines Strichs auf einen anderen quer dazu, ist es ein Rahmen */
+  function strokes(l, w, h) {
+    l = l.map(a => ({ ...a })); for (let go = true; go;) { go = false; for (const a of l) { const b = l.find(b => { if (b === a || Math.abs(a.u * b.u + a.v * b.v) < .995) return false; const dx = b.x - a.x, dy = b.y - a.y, t = dx * a.u + dy * a.v; if (Math.abs(dy * a.u - dx * a.v) > .09) return false; const k = Math.sign(a.u * b.u + a.v * b.v), x = [t + k * b.lo, t + k * b.hi].sort((p, q) => p - q); return x[0] - a.hi < .45 && a.lo - x[1] < .45; }); if (b) { const t = (b.x - a.x) * a.u + (b.y - a.y) * a.v, k = Math.sign(a.u * b.u + a.v * b.v); a.lo = Math.min(a.lo, t + k * b.lo, t + k * b.hi); a.hi = Math.max(a.hi, t + k * b.lo, t + k * b.hi); l.splice(l.indexOf(b), 1); go = true; break; } } }
+    const end = (a, t) => [a.x + a.u * t, a.y + a.v * t], ends = a => [end(a, a.lo), end(a, a.hi)];
+    const rand = a => ends(a).every(p => p[0] < .5) || ends(a).every(p => p[1] < .5) || ends(a).every(p => p[0] > w - .5) || ends(a).every(p => p[1] > h - .5);      // Feldrand und Rahmen der Tabelle
+    return l.filter(a => !rand(a) && a.hi - a.lo > .8 && a.hi - a.lo < 14 && !l.some(b => b !== a && Math.abs(a.u * b.u + a.v * b.v) < .3 && ends(a).some(p => ends(b).some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < .3)))).map(a => { const [x, y] = end(a, (a.lo + a.hi) / 2); return { type: 'linie', x, y, rot: Math.atan2(a.v, a.u), len: Math.round((a.hi - a.lo) * 100) / 100 }; });
   }
   /* Geräte auf dem Feld, gelesen in doppelter Auflösung: Hürde = grüner oder roter Strich mit schwarzen Enden,
    * Pylone = roter und Futterschale = gelber Punkt mit dunklem Rand, große Pylone = rot-weißer Kegel */
@@ -152,26 +160,38 @@
     const shade = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return false; const i = (y * W + x) * 4; return Math.max(D[i], D[i + 1], D[i + 2]) < 185; }, kd = (x, y) => { const i = (Math.round(y) * W + Math.round(x)) * 4; return kind(D[i], D[i + 1], D[i + 2]); };
     const plain = p => { const a = [0, 1, 2].map(k => med(p.map(q => D[q * 4 + k]))); return p.filter(q => Math.abs(D[q * 4] - a[0]) + Math.abs(D[q * 4 + 1] - a[1]) + Math.abs(D[q * 4 + 2] - a[2]) < 40).length > p.length * .72; };   // Punkte sind einfarbig, Schildbilder schattiert
     const m = new Uint8Array(W * H), red = new Uint8Array(W * H); for (let i = 0; i < m.length; i++) { const a = D[i * 4], b = D[i * 4 + 1], c = D[i * 4 + 2]; m[i] = kind(a, b, c); red[i] = a > 110 && a - b > 45 && a - c > 45 && Math.abs(b - c) < 60 ? 1 : 0; }
-    for (const { c, p } of parts(m, 1)) {
+    const red1 = []; for (const { c, p } of parts(m, 1)) {
       const b = box(p), n = p.length;
+      // Kreis um die große Pylone: dünner roter Ring
+      if (c === 1 && Math.min(b.w, b.h) > 1.3 * U && Math.max(b.w, b.h) < 2.9 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.35 && p.filter(q => Math.abs(Math.hypot((q % W - b.x) / b.w * 2, ((q / W | 0) - b.y) / b.h * 2) - 1) < .14).length > n * .8) { out.push({ type: 'kreis', x: b.x / U, y: b.y / U, rot: 0 }); continue; }
       if (c < 3 && Math.min(b.w, b.h) > .22 * U && Math.max(b.w, b.h) < .62 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.9 && n / (b.w * b.h) > .62 && (c === 1 || plain(p))) {
         let rim = 0; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; const u = Math.cos(a), v = Math.sin(a); let e = 2, d = false; while (e < .5 * U && kd(b.x + u * e, b.y + v * e) === c) e += .7; for (let t = 0; t < 4 && !d; t += .7) d = shade(b.x + u * (e + t), b.y + v * (e + t)); if (d) rim++; }
         if (rim > (Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.3 ? 13 : 11)) { out.push({ type: c === 1 ? 'pylone' : 'schale', x: b.x / U, y: b.y / U, rot: 0 }); continue; }
       }
+      // Klebt eine Linie außen an einem roten Rahmen, zählt nur, was über den Rahmen hinausragt
+      if (c === 1 && Math.min(b.w, b.h) > .6 * U && n > 4 * U) {
+        const X = b.x - (b.w - 1) / 2, Y = b.y - (b.h - 1) / 2, cx = new Int32Array(b.w), cy = new Int32Array(b.h); for (const q of p) { cx[Math.round(q % W - X)]++; cy[Math.round((q / W | 0) - Y)]++; }
+        const side = (h, min) => { const l = []; h.forEach((v, i) => { if (v > min) l.push(i); }); return l.length ? [l[0], l[l.length - 1]] : null; }, sx = side(cx, .55 * b.h), sy = side(cy, .4 * b.w);
+        if (sx && sy) for (const f of [(x, y) => x < sx[0] - 3, (x, y) => x > sx[1] + 3, (x, y) => y < sy[0] - 3, (x, y) => y > sy[1] + 3]) {
+          const e = p.filter(q => f(q % W - X, (q / W | 0) - Y)); if (e.length < .6 * U) continue; const k = box(e), flat = k.w > k.h; if (Math.max(k.w, k.h) > .7 * U && Math.min(k.w, k.h) < .2 * U) red1.push({ x: k.x / U, y: k.y / U, u: flat ? 1 : 0, v: flat ? 0 : 1, lo: -Math.max(k.w, k.h) / 2 / U, hi: Math.max(k.w, k.h) / 2 / U });
+        }
+      }
       if (c === 2 || Math.hypot(b.w, b.h) < .5 * U) continue;             // Hürde: gerade, dünn, an beiden Enden ein schwarzer Querstrich
       let sx = 0, sy = 0; for (const q of p) { sx += q % W; sy += q / W | 0; } sx /= n; sy /= n; let xx = 0, yy = 0, xy = 0; for (const q of p) { const x = q % W - sx, y = (q / W | 0) - sy; xx += x * x; yy += y * y; xy += x * y; }
       const a = Math.atan2(2 * xy, xx - yy) / 2, u = Math.cos(a), v = Math.sin(a); let lo = 1e9, hi = -1e9, wide = 0; for (const q of p) { const x = q % W - sx, y = (q / W | 0) - sy, t = x * u + y * v; if (t < lo) lo = t; if (t > hi) hi = t; wide = Math.max(wide, Math.abs(y * u - x * v)); }
-      const L = (hi - lo) / U; if (L < .5 || L > 2.2 || wide > .13 * U) continue;
+      const L = (hi - lo) / U; if (L < .5 || L > 2.2 && c === 3 || wide > .13 * U) continue;
       const cap = (t, s) => { let best = 0; for (let e = -.05; e <= .2; e += .025) { let k = 0; for (const o of [-.13, -.09, .09, .13]) if (dark(sx + (t + s * e * U) * u - o * U * v, sy + (t + s * e * U) * v + o * U * u)) k++; best = Math.max(best, k); } return best; };
-      if (cap(lo, -1) > 2 && cap(hi, 1) > 2) { const t = (lo + hi) / 2; out.push({ type: 'sprung', x: (sx + t * u) / U, y: (sy + t * v) / U, rot: a + Math.PI / 2 }); }
+      if (cap(lo, -1) > 2 && cap(hi, 1) > 2) { const t = (lo + hi) / 2; out.push({ type: 'sprung', x: (sx + t * u) / U, y: (sy + t * v) / U, rot: a + Math.PI / 2 }); } else if (c === 1 && wide < .1 * U) red1.push({ x: sx / U, y: sy / U, u, v, lo: lo / U, hi: hi / U });
     }
+    out.push(...strokes(red1, W / U, H / U));
     for (const { p } of parts(red, 9)) {                      // Kegel: läuft in einer Richtung schmal zu
       const b = box(p); if (Math.max(b.w, b.h) < .42 * U || Math.max(b.w, b.h) > 1.1 * U || Math.min(b.w, b.h) < .16 * U || Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.12) continue;
-      const x = b.x / U, y = b.y / U; if (signs.some(o => Math.hypot(o.x - x, o.y - y) < 1.2) || out.some(o => Math.hypot(o.x - x, o.y - y) < .3)) continue;
+      const x = b.x / U, y = b.y / U; if (signs.some(o => Math.hypot(o.x - x, o.y - y) < 1.2) || out.some(o => o.type !== 'kreis' && o.type !== 'linie' && Math.hypot(o.x - x, o.y - y) < .3)) continue;
       const up = b.h >= b.w, N = up ? b.h : b.w, lo = new Array(N).fill(1e9), hi = new Array(N).fill(-1e9), y0 = up ? b.y - (b.h - 1) / 2 : b.x - (b.w - 1) / 2; for (const q of p) { const i = q % W, j = q / W | 0, t = Math.round((up ? j : i) - y0), e = up ? i : j; if (e < lo[t]) lo[t] = e; if (e > hi[t]) hi[t] = e; }
       const span = (f, t) => { const l = []; for (let i = Math.floor(N * f); i < N * t; i++) if (hi[i] >= lo[i]) l.push(hi[i] - lo[i] + 1); return l.length ? med(l) : 0; }, e1 = span(0, .3), e2 = span(.7, 1), mi = span(.4, .6), g = Math.max(e1, e2), k = Math.min(e1, e2); if (!k || g / k < 1.45 || mi && (mi > g * 1.15 || mi < k * .7) || p.length / (b.w * b.h) < .25) continue;
       out.push({ type: 'kegel', x, y, rot: 0 });
     }
+    for (const k of out) if (k.type === 'kreis') { const c = out.find(q => q.type === 'kegel' && Math.hypot(q.x - k.x, q.y - k.y) < .7); if (c) { k.x = c.x; k.y = c.y; } }      // genau um die Pylone
     return out;
   }
   // Schräg fotografierter Plan: anhand der vier Ecken geraderücken, die Tabelle darunter bleibt dabei
@@ -218,6 +238,8 @@
     const a = pick(B.filter(b => b.c === (t.fci ? 3 : 1) && b.fill > .7 && b.w > .6 && b.h > .6), st(Math.min(...has))), z = pick(B.filter(b => b.c === (t.fci ? 3 : 2) && b.fill > .27 && b.fill < .58 && Math.max(b.w, b.h) > .7), st(last)), o1 = st(Math.min(...has)), o2 = st(last);
     if (a) res.obs.unshift({ type: 'schild', code: 'start', nums: [], x: a.x, y: a.y, rot: Math.atan2(o1.y - a.y, o1.x - a.x) });
     if (z) res.obs.push({ type: 'schild', code: 'ziel', nums: [], x: z.x, y: z.y, rot: Math.atan2(z.y - o2.y, z.x - o2.x) });
+    // Pläne nach der Ordnung vor 2027: 302 mit Zusatz a bis e war „Umdrehen, aus dem Winkel in Vorsitz“ (jetzt 214), 116 war „Doppelkehrt“ (jetzt 36)
+    if (!t.fci) for (const o of res.obs) { const c = t.map[o.nums[0]]; if (!c) continue; const to = o.code === '3-302' && c.add ? '2-214' : c.old; if (to) { (res.old = res.old || []).push([o.nums[0], +o.code.slice(-3), to === '2-214' ? '214' : '36']); o.code = to; } }
     // Geräte aus dem Plan. Wo der Plan sie zeigt, stellt die App zu diesem Schild nichts mehr selbst dazu
     const T = things(G, res.obs), by = (o, l, R) => T.filter(q => l.includes(q.type) && Math.hypot(q.x - o.x, q.y - o.y) < R).sort((p, q) => Math.hypot(p.x - o.x, p.y - o.y) - Math.hypot(q.x - o.x, q.y - o.y));
     for (const o of res.obs) {
