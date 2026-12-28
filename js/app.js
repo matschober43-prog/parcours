@@ -41,7 +41,12 @@
     const l = all().filter(c => (c.sport || 'agility') === sport); $('saved').hidden = !l.length;
     $('list').replaceChildren(...l.map(c => { const li = document.createElement('li'); let sure = false; const d = btn('Löschen', () => { if (!sure) { sure = true; d.textContent = 'Wirklich?'; return; } localStorage.setItem(KEY, JSON.stringify(all().filter(x => x.id !== c.id))); list(); }, 'del'); li.append(btn(c.name, () => open(c)), d); return li; }));
   }
-  function open(c) { C = c; undo = []; sel = -1; vb = null; $('undo').hidden = true; $('title').value = c.name; go('plan'); }
+  function open(c) {
+    C = c; undo = []; sel = -1; vb = null; $('undo').hidden = true; $('title').value = c.name;
+    // Früher gespeicherte Pläne: 302 mit Zusatz a bis e ist die alte Nummer für 214. Als 302 stellte die App dort zwei Hürden auf, die es nicht gibt
+    const old = c.obs.filter(o => o.code === '3-302' && o.add); for (const o of old) { o.code = '2-214'; delete o.bare; }
+    go('plan'); if (old.length) { save(); toast(`Plan korrigiert: Station ${old.map(o => o.nums.join('/')).join(', ')} ist jetzt Schild 214, denn 302 ist dort eine alte Nummer. Die zwei Hürden daneben sind weg.`); }
+  }
   function create(o) {
     const w = o.w, h = o.h;
     open({ sport, ...(sport === 'rally' && { klasse: o.klasse || klasse }), id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
