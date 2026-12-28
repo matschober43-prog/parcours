@@ -22,16 +22,20 @@
     const q = window.Detect.findFrame(im), snap = (a, b, L, less = 0) => { const n = (b - a) / L.d; return Math.abs(n - Math.round(n)) < .25 && Math.round(n) >= L.n - less && Math.round(n) <= L.n + 3 ? [a, b, Math.round(n)] : null; };
     // sonst vom Raster aus höchstens drei Felder nach außen bis zum durchgezogenen Rand
     const solid = (v, vert) => { const [p, e] = vert ? [Y.a, Y.b] : [X.a, X.b]; let c = 0, n = 0; for (let t = p; t < e; t += 3) { n++; if (g[vert ? Math.round(t) * w + v : v * w + Math.round(t)] < 215) c++; } return c > n * .8; };
-    const grow = (L, vert) => { const N = vert ? w : h, end = (o, s) => { let hit = null; for (let k = 0; k < 4; k++) for (let e = -Math.round(L.d * .2); e <= L.d * .2; e++) { const v = Math.round(o + s * (k * L.d + e)); if (hit === null && v > 1 && v < N - 1 && solid(v, vert)) hit = v; } return hit === null ? o : hit; }, a = end(L.a, -1), b = end(L.b, 1); return [a, b, Math.round((b - a) / L.d)]; };
-    const fx = q && snap((q[0][0] + q[3][0]) / 2, (q[1][0] + q[2][0]) / 2, X), x = fx || grow(X, true), y = (q && snap((q[0][1] + q[1][1]) / 2, (q[2][1] + q[3][1]) / 2, Y, fx ? 4 : 0)) || grow(Y, false);
+    // farbiger dicker Rand (die letzten Kästchen sind manchmal höher als die übrigen)
+    const band = (o, s, d, vert) => { const [p, e] = vert ? [Y.a, Y.b] : [X.a, X.b], N = vert ? w : h, D = im.data; let run = 0; for (let k = Math.round(d * .4); k < d * 3.6; k++) { const v = Math.round(o + s * k); if (v < 1 || v > N - 2) break; let c = 0, n = 0; for (let t = p; t < e; t += 5) { const i = (vert ? Math.round(t) * w + v : v * w + Math.round(t)) * 4; n++; if (D[i + 1] - D[i] > 40 && D[i + 1] - D[i + 2] > 30) c++; } if (c > n * .85) { if (++run === 4) return v - s * 2; } else run = 0; } return null; };
+    const grow = (L, vert) => { const N = vert ? w : h, end = (o, s) => { let hit = band(o, s, L.d, vert); for (let k = 0; k < 4; k++) for (let e = -Math.round(L.d * .2); e <= L.d * .2; e++) { const v = Math.round(o + s * (k * L.d + e)); if (hit === null && v > 1 && v < N - 1 && solid(v, vert)) hit = v; } return hit === null ? o : hit; }, a = end(L.a, -1), b = end(L.b, 1); return [a, b, Math.round((b - a) / L.d)]; };
+    // Liegt zwischen der letzten Rasterlinie und dem gefundenen Rahmen schon ein durchgezogener Rand, ist der Rahmen erst eine Zeile der Tabelle
+    const near = (s, L, vert) => { if (!s) return s; const g = grow(L, vert), a = g[0] < L.a - L.d * .5 && g[0] > s[0] + L.d * .5, b = g[1] > L.b + L.d * .5 && g[1] < s[1] - L.d * .5; if (!a && !b) return s; const u = a ? g[0] : s[0], v = b ? g[1] : s[1]; return [u, v, Math.round((v - u) / L.d)]; };
+    const fx = near(q && snap((q[0][0] + q[3][0]) / 2, (q[1][0] + q[2][0]) / 2, X), X, true), x = fx || grow(X, true), y = near(q && snap((q[0][1] + q[1][1]) / 2, (q[2][1] + q[3][1]) / 2, Y, fx ? 4 : 0), Y, false) || grow(Y, false);
     return { x0: x[0], x1: x[1], y0: y[0], y1: y[1], w: x[2], h: y[2], framed: !!q };
   }
 
   /* ---------- Tabelle ---------- */
   const key = (c, fci) => { const m = /^0*(\d{1,3})\s*([a-e])?$/i.exec(c); if (!m) return null; const n = m[1].padStart(3, '0'), k = fci ? 'F' + n : (n < 100 ? 'B-' : n[0] + '-') + n; return Rally.SIGNS[k] ? { code: k, add: m[2] && m[2].toLowerCase() } : null; };
   function tableText(text, f) {
-    const all = text.map(t => t.s).join(' '), fci = /FCI/i.test(all), T = text.filter(t => (t.y > f.y1 - 4 || t.x > f.x1 - 4) && Math.abs(t.r) < .1), out = {};
-    for (const a of T) { const n = /^(\d{1,2})$/.exec(a.s.trim()); if (!n || +n[1] < 1 || +n[1] > 30) continue; const r = T.filter(b => b !== a && Math.abs(b.y - a.y) < a.h * .7 && b.x > a.x + 2 && b.x < a.x + f.w * .11 * (f.x1 - f.x0) / f.w).sort((p, q) => p.x - q.x)[0], k = r && (key(r.s.trim(), fci) || key(r.s.trim().split(/\s/)[0], fci)); if (k && !out[n[1]]) { out[n[1]] = k; if (k.code === '1-116' && T.some(b => /doppelkehrt/i.test(b.s) && Math.abs(b.y - r.y) < a.h * .7 && b.x >= r.x && b.x < r.x + f.w * .2 * (f.x1 - f.x0) / f.w)) k.old = 'B-036'; } }
+    const all = text.map(t => t.s).join(' '), fci = /FCI/i.test(all), T = text.filter(t => (t.y > f.y1 - 4 || t.x > f.x1 - 4 || t.x < f.x0 - 20) && Math.abs(t.r) < .1), out = {};
+    for (const a of T) { const n = /^(\d{1,2})$/.exec(a.s.trim()); if (!n || +n[1] < 1 || +n[1] > 30) continue; const r = T.filter(b => b !== a && Math.abs(b.y - a.y) < a.h * .7 && b.x > a.x + 2 && b.x < a.x + f.w * .11 * (f.x1 - f.x0) / f.w).sort((p, q) => p.x - q.x)[0], k = r && (key(r.s.trim(), fci) || key(r.s.trim().split(/\s/)[0], fci)); if (k && !out[n[1]]) { out[n[1]] = k; if (/^0\d\d/.test(r.s.trim())) k.pad = true; if (k.code === '1-116' && T.some(b => /doppelkehrt/i.test(b.s) && Math.abs(b.y - r.y) < a.h * .7 && b.x >= r.x && b.x < r.x + f.w * .2 * (f.x1 - f.x0) / f.w)) k.old = 'B-036'; } }
     const c = /Klasse:?\s*([B123S])\b/i.exec(all); return { fci, klasse: fci ? 'F' : c ? c[1].toUpperCase() : null, map: out };
   }
   /* ---------- Schilder suchen ---------- */
@@ -52,7 +56,8 @@
     const n = L / 3; e -= m * m / n; return e < n * 150 ? 0 : q / Math.sqrt(e);
   }
   // Die Schildnummern sind einfarbig: auf VDH-Plänen dunkelblau (Pfeile reinblau), auf FCI-Plänen reinblau (Zeichnungen dunkelblau)
-  function codeInk(im, pure) { const n = im.width * im.height, d = im.data, o = new Float32Array(n); for (let i = 0; i < n; i++) { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], v = b - (r + g) / 2, al = (255 - (r + g) / 2) / 255; if (v < 14) continue; const cb = 255 - (255 - b) / al; o[i] = Math.min(150, pure ? v * .75 : v) * Math.max(0, Math.min(1, pure ? (cb - 160) / 22 : (222 - cb) / 25)); } return o; }
+  let BRIGHT = false, PADDED = false;      // Schildnummern in hellem Blau, mit führender Null
+  function codeInk(im, pure) { const n = im.width * im.height, d = im.data, o = new Float32Array(n); for (let i = 0; i < n; i++) { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], v = b - (r + g) / 2, al = (255 - (r + g) / 2) / 255; if (v < 14) continue; const cb = 255 - (255 - b) / al; o[i] = Math.min(150, pure ? v * .75 : v) * Math.max(0, Math.min(1, pure ? (cb - 160) / 22 : BRIGHT ? 1 : (222 - cb) / 25)); } return o; }
   // Lange gerade Striche (Laufpfeile) aus der Ziffernkarte nehmen, sonst verschmelzen sie mit einer Schildnummer daneben
   function unline(map, W, H) {
     const out = map.slice(), D = Array.from({ length: 24 }, (_, k) => [Math.cos(k * Math.PI / 24), Math.sin(k * Math.PI / 24)]);
@@ -113,6 +118,8 @@
       const at = { x: r.x * k2, y: r.y * k2, h: r.h * k2, a: r.a }; r.d = r.v < .4 ? r.v * .8 : Math.max(...FONTS.map(f => digits(fine, G.width, G.height, at, U[i], f)));
       r.s = r.v * .4 + r.d * .6 - Math.min(.3, Math.abs(r.h / h - 1) * .6) + (pure ? -.12 : U[i].length > 2 ? .04 : .12) * (r.u = under(g, W, H, r)) + (pure ? .2 * edge(g, W, H, r) : 0);
     })));
+    // „23“ steht auch in „123“: eine zweistellige Nummer zählt weniger, wenn links direkt noch eine Ziffer anschließt
+    if (!pure) QU.forEach((l, i) => { if (U[i].length !== 2 || U[i][0] === 'Z') return; const adv = word(U[i], FONTS[0]).w / 2; l.forEach(o => o.forEach(r => { if (r.v < .3) return; const z = r.h / 10, c = Math.cos(r.a), s = Math.sin(r.a), ink = k => { let q = 0; for (let v = -4; v <= 4; v++) for (let u = -adv * .42; u <= adv * .42; u += .6) { const x = Math.round(r.x + (k * adv + u) * z * c - v * z * s), y = Math.round(r.y + (k * adv + u) * z * s + v * z * c); if (x >= 0 && y >= 0 && x < W && y < H) q += raw[y * W + x]; } return q; }; const own = (ink(-.5) + ink(.5)) / 2; r.more = ink(-1.5) / (own + 1); if (r.more > .3) r.s -= .3; })); });
     // Jede Station sucht ihr eigenes Schild nah an ihrem Nummernkreis, auch wenn dasselbe Schild im Plan zweimal vorkommt
     const lift = (n, s) => n * .6 * (n > 0 ? Math.max(0, Math.min(1, (s - .12) / .28)) : 1);      // Nähe hilft nur, wo auch etwas Passendes steht
     const R = T.map((t, i) => QU[U.indexOf(t)].map(o => o.map(r => ({ ...r, t: r.s + (aux[i] ? 0 : lift(near(i + 1, mid(r, pure)), r.s)) })).reduce((p, q) => q.t > p.t ? q : p, { s: 0, t: 0, v: 0, x: 0, y: 0, h, a: 0 })));
@@ -120,8 +127,10 @@
     const none = i => aux[i] ? .42 : .9, cols = Math.max(N, spots.length) + N, M = T.map((_, i) => Array.from({ length: cols }, (_, j) => j >= spots.length ? none(i) : 1 - R[i][spots[j]].t)); while (M.length < cols) M.push(new Array(cols).fill(0));
     const as = window.Detect.hungarian(M).slice(0, N).map(j => j < spots.length ? j : -1);
     // Aufeinanderfolgende Stationen stehen nah beieinander: letzte Verwechslungen durch Umstecken auflösen
+    // Berühren sich zwei Kreise fast, stehen ihre Schilder in derselben Reihenfolge
+    const duo = T.map((_, i) => { const a = near.own && near.own[i], b = near.own && near.own[i + 1]; if (aux[i] || aux[i + 1] || !a || !b || a.v < .6 || b.v < .6) return null; const d = Math.hypot(b.x - a.x, b.y - a.y); return d > 3 && d < P * 1.6 ? [(b.x - a.x) / d, (b.y - a.y) / d] : null; }), turned = () => { let e = 0; duo.forEach((q, i) => { if (!q || as[i] < 0 || as[i + 1] < 0) return; const a = R[i][spots[as[i]]], b = R[i + 1][spots[as[i + 1]]], x = b.x - a.x, y = b.y - a.y; if (Math.hypot(x, y) < P * 3.5 && x * q[0] + y * q[1] < -P * .4) e += .3; }); return e; };
     const seq = T.map((t, i) => i).filter(i => !aux[i]), way = () => { let e = 0, l = null; for (const i of seq) { if (as[i] < 0) { l = null; continue; } const c = R[i][spots[as[i]]]; if (l) e += Math.min(.3, Math.max(0, Math.hypot(c.x - l.x, c.y - l.y) / P - 6) * .012); l = c; } return e; };
-    const cost = () => as.reduce((t, j, i) => t + (j < 0 ? none(i) + .3 : 1 - R[i][spots[j]].t), 0) + way(); let cur = cost();
+    const cost = () => as.reduce((t, j, i) => t + (j < 0 ? none(i) + .3 : 1 - R[i][spots[j]].t), 0) + way() + turned(); let cur = cost();
     for (let go = 0, on = true; on && go < 12; go++) { on = false; for (let i = 0; i < N; i++) for (let j = -1; j < spots.length; j++) { const old = as[i]; if (j === old) continue; const k = j < 0 ? -1 : as.indexOf(j), free = k < 0 ? [null] : [old, -1, ...spots.map((_, q) => q).filter(q => !as.includes(q))]; for (const q of free) { const o = as[i]; as[i] = j; if (k >= 0) as[k] = q; const e = cost(); if (e < cur - 1e-6) { cur = e; on = true; break; } as[i] = o; if (k >= 0) as[k] = j; } } }
     const out = {}; T.forEach((t, i) => { const r = as[i] >= 0 ? R[i][spots[as[i]]] : null; if (r && r.t > (aux[i] ? .5 : .2)) out[aux[i] ? t + i : i + 1] = r; });
     return { found: out, h };
@@ -299,15 +308,20 @@
     // Klebt an einem Punkt ein dünner Strich oder ein Rahmen, den Punkt davon lösen: was dünner als 7 Bildpunkte ist, fällt weg
     const all = parts(m, 1), thick = ({ c, p }) => { const s = new Set(p), k = []; for (const q of p) { let ok = true; for (let j = -4; ok && j <= 4; j += 2) for (let i = -4; i <= 4; i += 2) if (i * i + j * j < 21 && !s.has(q + j * W + i)) { ok = false; break; } if (ok) k.push(q); } const o = new Set(); for (const q of k) for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) if (i * i + j * j < 21 && s.has(q + j * W + i)) o.add(q + j * W + i); const g = new Uint8Array(W * H); for (const q of o) g[q] = c; return o.size > 40 ? parts(g, 1) : []; };
     if (!photo) for (const a of all.slice()) { const b = box(a.p); if (a.c === 1 && !signs.some(o => o.code === 'ziel' && Math.hypot(o.x - b.x / U, o.y - b.y / U) < .8) && Math.min(b.w, b.h) > .25 * U && Math.max(b.w, b.h) > .62 * U && a.p.length / (b.w * b.h) < .6) all.push(...thick(a).filter(k => { const e = box(k.p); return Math.max(e.w, e.h) < .62 * U && Math.max(e.w, e.h) / Math.min(e.w, e.h) < 1.25; })); }
-    const red1 = []; for (const { c, p } of all) {
+    // Läuft eine Rasterlinie über einen Punkt, zerfällt er in zwei Hälften: wieder zusammensetzen
+    if (!photo) { const h = all.filter(a => a.c < 3 && a.p.length < .3 * U * U && a.p.length > 60).map(a => ({ a, b: box(a.p) })).filter(({ b }) => Math.max(b.w, b.h) < .62 * U && Math.max(b.w, b.h) > .22 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) > 1.25); for (let i = 0; i < h.length; i++) for (let j = i + 1; j < h.length; j++) { if (h[i].a.c !== h[j].a.c) continue; const p = h[i].a.p.concat(h[j].a.p), b = box(p), k = b.w * b.h; if (Math.abs(b.w / b.h - 1) < .2 && Math.max(b.w, b.h) < .62 * U && Math.hypot(h[i].b.x - h[j].b.x, h[i].b.y - h[j].b.y) > .35 * b.w && p.length > k * .66) { all.push({ c: h[i].a.c, p, two: true }); } } }
+    const core = (p, b) => plain(p.filter(q => Math.hypot((q % W - b.x) / b.w, ((q / W | 0) - b.y) / b.h) < .36));      // der Rand kleiner Punkte ist verwaschen
+    // freistehende, einfarbige, volle Kreisscheibe
+    const disc = (p, b) => { if (Math.max(b.w, b.h) / Math.min(b.w, b.h) > 1.2 || Math.abs(p.length / (b.w * b.h) - .765) > .09 || !core(p, b)) return false; let k = 0; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, x = Math.round(b.x + Math.cos(a) * (b.w / 2 + .11 * U)), y = Math.round(b.y + Math.sin(a) * (b.h / 2 + .11 * U)); if (x < 0 || y < 0 || x >= W || y >= H) continue; const z = (y * W + x) * 4; if (Math.min(D[z], D[z + 1], D[z + 2]) > 195) k++; } if (k < 16) return false; const own = med(p.map(q => D[q * 4])); k = 0; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; for (let e = -3; e <= 4; e++) { const x = Math.round(b.x + Math.cos(a) * (b.w / 2 + e)), y = Math.round(b.y + Math.sin(a) * (b.h / 2 + e)); if (x < 0 || y < 0 || x >= W || y >= H) continue; if (D[(y * W + x) * 4] < own - 30) { k++; break; } } } return k > 15; };      // echte Punkte haben einen dunkleren Rand, die in den Schildbildern nicht
+    const red1 = []; for (const { c, p, two } of all) {
       const b = box(p), n = p.length;
       // Kreis um die große Pylone: dünner roter Ring
       if (c === 1 && Math.min(b.w, b.h) > 1.3 * U && Math.max(b.w, b.h) < 2.9 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.35 && p.filter(q => Math.abs(Math.hypot((q % W - b.x) / b.w * 2, ((q / W | 0) - b.y) / b.h * 2) - 1) < .14).length > n * .8) { out.push({ type: 'kreis', x: b.x / U, y: b.y / U, rot: 0 }); continue; }
-      if (c < 3 && Math.min(b.w, b.h) > .22 * U && Math.max(b.w, b.h) < .62 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.9 && n / (b.w * b.h) > .62 && (c === 1 && !photo || plain(p)) && !(photo && (n / (b.w * b.h) < .7 || photo.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < .85)))) {
+      if (c < 3 && Math.min(b.w, b.h) > .22 * U && Math.max(b.w, b.h) < .62 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.9 && n / (b.w * b.h) > .62 && (c === 1 && !photo || plain(p) || !photo && disc(p, b) && !signs.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < 1.3)) && !(photo && (n / (b.w * b.h) < .7 || photo.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < .85)))) {
         // Steht „Halt“ im roten Kreis, gehört er zum Schild. Eine Pylone ist innen einfarbig
-        if (c === 1) { let a = 0, q = 0, lo = 255, hi = 0; for (let j = -b.h * .36; j <= b.h * .36; j++) for (let i = -b.w * .4; i <= b.w * .4; i++) { if (Math.hypot(i / b.w, j / b.h) > .38) continue; const z = (Math.round(b.y + j) * W + Math.round(b.x + i)) * 4; a++; if (D[z] > 150 && D[z + 1] > 85 && D[z + 2] > 85) q++; } if (q > a * .04) continue; }
+        if (c === 1 && !two) { let a = 0, q = 0, lo = 255, hi = 0; for (let j = -b.h * .36; j <= b.h * .36; j++) for (let i = -b.w * .4; i <= b.w * .4; i++) { if (Math.hypot(i / b.w, j / b.h) > .38) continue; const z = (Math.round(b.y + j) * W + Math.round(b.x + i)) * 4; a++; if (D[z] > 150 && D[z + 1] > 85 && D[z + 2] > 85) q++; } if (q > a * .04) continue; }
         let rim = 0; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; const u = Math.cos(a), v = Math.sin(a); let e = 2, d = false; while (e < .5 * U && kd(b.x + u * e, b.y + v * e) === c) e += .7; for (let t = 0; t < 4 && !d; t += .7) d = shade(b.x + u * (e + t), b.y + v * (e + t)); if (d) rim++; }
-        if (rim > (Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.3 ? 13 : 11)) { out.push({ type: c === 1 ? 'pylone' : 'schale', x: b.x / U, y: b.y / U, rot: 0 }); continue; }
+        if (rim > (Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.3 ? 13 : 11) || !photo && disc(p, b) && !signs.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < (rim > 8 ? .95 : 1.5))) { out.push({ type: c === 1 ? 'pylone' : 'schale', x: b.x / U, y: b.y / U, rot: 0 }); continue; }
       }
       // Klebt eine Linie außen an einem roten Rahmen, zählt nur, was über den Rahmen hinausragt
       if (!photo && c === 1 && Math.min(b.w, b.h) > .6 * U && n > 4 * U) {
@@ -350,14 +364,14 @@
       let pts = []; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (M[y * W + x] && fill(x, y, 5) < .55) pts.push([x, y]);
       const V = new Uint16Array(A * (2 * R + 1)), vote = (l, s) => { for (const [x, y] of l) for (let a = 0; a < A; a++) V[a * (2 * R + 1) + Math.round(x * S[a][0] + y * S[a][1]) + R] += s; }; vote(pts, 1);
       for (let go = 0, poor = 0; go < 90 && poor < 12 && pts.length > 25; go++) {
-        let b = 0, at = 0; for (let i = 0; i < V.length; i++) if (V[i] > b) { b = V[i]; at = i; } if (b < P * .8) break; const a = at / (2 * R + 1) | 0, ro = at % (2 * R + 1) - R; let [c, s] = S[a], q = ro, on = [];
+        let b = 0, at = 0; for (let i = 0; i < V.length; i++) if (V[i] > b) { b = V[i]; at = i; } if (b < P * (k === 3 && !fci ? .55 : .8)) break; const a = at / (2 * R + 1) | 0, ro = at % (2 * R + 1) - R; let [c, s] = S[a], q = ro, on = [];
         for (let fit = 0; fit < 2; fit++) {                       // Gerade nachziehen
           on = pts.filter(([x, y]) => Math.abs(x * c + y * s - q) < 2.6); const n = on.length, mx = on.reduce((t, p) => t + p[0], 0) / n, my = on.reduce((t, p) => t + p[1], 0) / n; let xx = 0, yy = 0, xy = 0; for (const [x, y] of on) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
           const w = .5 * Math.atan2(2 * xy, xx - yy), nc = -Math.sin(w), ns = Math.cos(w); if (Math.abs(nc * c + ns * s) < .995) break; const f = nc * c + ns * s < 0 ? -1 : 1; c = nc * f; s = ns * f; q = mx * c + my * s; }
         on = pts.filter(([x, y]) => Math.abs(x * c + y * s - q) < 2.6).map(p => [-p[0] * s + p[1] * c, p]).sort((m, n) => m[0] - n[0]);
         let best = null, i0 = 0; for (let i = 1; i <= on.length; i++) if (i === on.length || on[i][0] - on[i - 1][0] > P * .42) { const L = on[i - 1][0] - on[i0][0]; if (!best || L > best.L) best = { L, i: i0, j: i }; i0 = i; }
         const run = on.slice(best.i, best.j), u0 = run[0][0], u1 = run[run.length - 1][0], gone = new Set(run.map(p => p[1])), drop = pts.filter(p => gone.has(p)); vote(drop, -1); pts = pts.filter(p => !gone.has(p));
-        if (best.L < P * 1.1) { poor++; continue; } poor = 0;
+        if (best.L < P * (k === 3 && !fci ? .6 : 1.1)) { poor++; continue; } if (best.L >= P * 1.1) poor = 0;
         const cover = new Set(run.map(p => Math.round(p[0]))).size / (u1 - u0 + 1); if (cover < .4) continue;
         const pt = (u, v = 0) => [q * c - u * s + v * c, q * s + u * c + v * s], hit = (u, v) => { const [x, y] = pt(u, v).map(Math.round); return x >= 0 && y >= 0 && x < W && y < H && M[y * W + x]; };
         let wide = 0, n = 0; for (let u = u0 + 12; u < u1 - 12; u += 2) { n++; if ([1, -1].some(d => hit(u, 3 * d) && hit(u, 4 * d) && hit(u, 5 * d))) wide++; } if (n && wide > n * .3) continue;       // Rand einer Fläche
@@ -375,10 +389,16 @@
         const body = cols.slice(14, -14), m1 = body.length ? med(body.map(z => z[0])) : 1, m2 = body.length ? med(body.map(z => z[1])) : 1, tips = [];
         for (let i = 0, l = []; i <= cols.length; i++) {
           const z = cols[i], x = z ? z[0] - m1 : 0, y = z ? z[1] - m2 : 0; if (z && Math.max(...z) < 8.5 && x + y >= 1 && x >= 0 && y >= 0) { l.push([U0 + i, x + y, Math.min(x, y)]); continue; }
-          if (l.length > 3 && l.length < 17 && Math.max(...l.map(z => z[1])) >= 2.5 && Math.max(...l.map(z => z[2])) >= 1) { const m = l.reduce((n, z) => n + z[1], 0), g = l.reduce((n, z) => n + z[0] * z[1], 0) / m, a = l[0][0], b = l[l.length - 1][0], h = (a + b) / 2, d = Math.abs(g - h) > .25 ? g < h ? 1 : -1 : h - e0 < 8 ? -1 : e1 - h < 8 ? 1 : 0; if (d) tips.push({ d, u: d > 0 ? b + 3 : a - 3 }); } l = [];
+          if (l.length > 3 && l.length < 17 && (Math.max(...l.map(z => z[1])) >= 2.5 && Math.max(...l.map(z => z[2])) >= 1 || k === 1 && len > 2.4 && Math.max(...l.map(z => z[1])) >= 1.5 && Math.max(...l.map(z => z[2])) >= .5 && (l[0][0] - e0 < 6 || e1 - l[l.length - 1][0] < 6))) { const m = l.reduce((n, z) => n + z[1], 0), g = l.reduce((n, z) => n + z[0] * z[1], 0) / m, a = l[0][0], b = l[l.length - 1][0], h = (a + b) / 2, d = Math.abs(g - h) > .25 ? g < h ? 1 : -1 : h - e0 < 8 ? -1 : e1 - h < 8 ? 1 : 0; if (d) tips.push({ d, u: d > 0 ? b + 3 : a - 3 }); } l = [];
         }
+        // Offene Spitze: zwei schräge Striche, die im Strich zusammenlaufen
+        const chevron = (u, d) => [.5, .65, .8, 1].some(g => { let n = 0; for (let i = 3; i < 11; i++) if ([1, -1].every(v => [-1, 0, 1].some(w => hit(u - d * i, v * (i * g + w))))) n++; if (n < 7) return false; let o = 0; for (let i = 3; i < 9; i++) for (const v of [1, -1]) if (hit(u + d * i, v * i * g) || hit(u - d * i, v * (i * g + 5))) o++; return o < 4; });
+        if (k === 3) for (const d of [1, -1]) for (let u = Math.floor(e0) - 2; u <= e1 + 3; u++) if (!tips.some(t => Math.abs(t.u - u) < 12) && chevron(u, d)) { let v = u; while (chevron(v + 1, d)) v++; tips.push({ d, u: d > 0 ? v : (u + v) / 2 }); }
+        // Der rote Punkt am Ende einer gestrichelten Bodenlinie ist eine Pylone und keine Spitze
+        if (k === 4) for (let i = tips.length; i--;) { const [x, y] = pt(tips[i].u); if (obs.some(o => o.type === 'pylone' && Math.hypot(o.x - x / P, o.y - y / P) < .6)) tips.splice(i, 1); }
+        if (best.L < P * 1.1 && !(tips.some(z => z.u < e0 + 6 || z.u > e1 - 6) && cover > .85 && !signs.some(o => Math.hypot(o.x - cx, o.y - cy) < .9))) { poor++; continue; }
         if (!fci && k === 2 && !tips.length && len > 1 && len < 2.3) { if (!signs.some(o => Math.hypot(o.x - cx, o.y - cy) < .9)) { const o = { type: 'sprung', nums: [], x: cx, y: cy, rot: Math.atan2(c, -s) + Math.PI / 2 }; obs.push(o); jumps.push(o); } continue; }      // dünn gezeichnete Hürde
-        if (k === 1 && (len < 3 && (len < 1.6 || m1 + m2 > 3.2) || len < 3.6 && !tips.length) && signs.some(o => Math.hypot(o.x - cx, o.y - cy) < 1.9) || len < 2.4 && signs.some(o => Math.hypot(o.x - cx, o.y - cy) < .7)) continue;      // im Schildbild
+        if (k === 1 && (len < 3 && (len < 1.6 || m1 + m2 > 3.2) || len < (cover < .85 ? 3.6 : 2.4) && !tips.length) && signs.some(o => Math.hypot(o.x - cx, o.y - cy) < 1.9) || len < 2.4 && signs.some(o => Math.hypot(o.x - cx, o.y - cy) < .7)) continue;      // im Schildbild
         if (len < 2.5) { let n = 0, m = 0; for (let u = e0; u < e1; u += 2) for (let v = 7; v < 15; v += 2) for (const d of [-1, 1]) { const [x, y] = pt(u, d * v).map(Math.round); m++; if (K[y * W + x]) n++; } if (n > m * .3) continue; }      // Logo
         if (k === 4 && !(fci ? tips.length || len > 2.5 : tips.some(z => { let n = 0; for (let i = -16; i < 17; i++) for (let v = -16; v < 17; v++) { const g = Math.hypot(i, v); if (g > 12 && g < 17 && !(i < 0 && Math.abs(v) < 4) && hit(z.u + z.d * i, v)) n++; } return n < 8; }))) continue;      // Bodenlinie, Kreis oder Linie, die an einen Kasten stößt
         if (len < 3 && k !== 3 && !tips.length && signs.some(o => Math.hypot(o.x - cx, o.y - cy) < 1.9)) continue;
@@ -389,11 +409,12 @@
       const N = M.slice(); for (const w of out) { const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), ux = (w.b[0] - w.a[0]) / L, uy = (w.b[1] - w.a[1]) / L; for (let u = -3; u <= L + 3; u += .5) { const h = w.tips.some(t => Math.abs(u - t * L + 4) < 8) ? 6 : 2; for (let v = -h; v <= h; v += .5) { const x = Math.round(w.a[0] + u * ux - v * uy), y = Math.round(w.a[1] + u * uy + v * ux); if (x >= 0 && y >= 0 && x < W && y < H) N[y * W + x] = 0; } } }
       for (let i = 0; i < W * H; i++) if (N[i]) {
         const st = [i], l = []; N[i] = 0; while (st.length) { const p = st.pop(), x = p % W, y = p / W | 0; l.push([x, y]); for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) { const X = x + dx, Y = y + dy, j = Y * W + X; if (X >= 0 && Y >= 0 && X < W && Y < H && N[j]) { N[j] = 0; st.push(j); } } }
-        if ((k === 4 || k === 1) && !fci || l.length < (k === 3 || !fci ? 26 : 18) || l.length > 260) continue; const n = l.length, mx = l.reduce((t, p) => t + p[0], 0) / n, my = l.reduce((t, p) => t + p[1], 0) / n; let xx = 0, yy = 0, xy = 0; for (const [x, y] of l) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
-        const w = .5 * Math.atan2(2 * xy, xx - yy), c = Math.cos(w), s = Math.sin(w), q = l.map(([x, y]) => [(x - mx) * c + (y - my) * s, (y - my) * c - (x - mx) * s]), lo = Math.min(...q.map(p => p[0])), hi = Math.max(...q.map(p => p[0])), L = hi - lo; if (L < (k === 3 || !fci ? 13 : 10) || L > P * 2.4) continue;
+        if (k === 4 && !fci || l.length < (k === 3 || !fci ? 26 : 18) || l.length > 260) continue; const n = l.length, mx = l.reduce((t, p) => t + p[0], 0) / n, my = l.reduce((t, p) => t + p[1], 0) / n; let xx = 0, yy = 0, xy = 0; for (const [x, y] of l) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
+        const w = .5 * Math.atan2(2 * xy, xx - yy), c = Math.cos(w), s = Math.sin(w), q = l.map(([x, y]) => [(x - mx) * c + (y - my) * s, (y - my) * c - (x - mx) * s]), lo = Math.min(...q.map(p => p[0])), hi = Math.max(...q.map(p => p[0])), L = hi - lo; if (k === 1 && !fci && L < P * .95 || L < (k === 3 || !fci ? 13 : 10) || L > P * 2.4) continue;
         const col = Array.from({ length: Math.ceil(L) + 1 }, () => [9, -9]); for (const [u, v] of q) { const z = col[Math.round(u - lo)]; z[0] = Math.min(z[0], v); z[1] = Math.max(z[1], v); } const wd = col.map(z => Math.max(0, z[1] - z[0] + 1)), half = wd.length >> 1, f = Math.max(...wd.slice(0, half)), g = Math.max(...wd.slice(half)), d = g > f ? 1 : -1, big = Math.max(f, g), shaft = (d > 0 ? wd : [...wd].reverse()).slice(1, Math.max(5, Math.round(wd.length * .5)));
         if (big < 4.5 || big > 13 || big < 2.2 * med([...shaft]) && big < 7 || med([...shaft]) > 4.2 || Math.max(...shaft) > 5.2 || shaft.some(v => !v)) continue; const m = col.slice(1, -1).filter(z => z[1] >= z[0]).map(z => (z[0] + z[1]) / 2); if (Math.max(...m) - Math.min(...m) > 3.4) continue;
-        if (signs.some(o => Math.hypot(o.x - mx / P, o.y - my / P) < (k === 1 ? 1.5 : k === 3 ? .55 : .5))) continue;      // Pfeil oder Ziffer im Schildbild
+        if (signs.some(o => Math.hypot(o.x - mx / P, o.y - my / P) < (k === 1 ? 1.4 : k === 3 ? .55 : .5))) continue;      // Pfeil oder Ziffer im Schildbild
+        { let n = 0, m = 0; for (let j = -24; j < 25; j += 2) for (let i = -24; i < 25; i += 2) { const g = Math.hypot(i, j); if (g < L / 2 + 5 || g > 24) continue; const x = Math.round(mx + i), y = Math.round(my + j); m++; if (K[y * W + x] && x >= 0 && x < W) n++; } if (m > 40 && n > m * .3) continue; }      // Logo
         const e = u => [mx + u * c, my + u * s]; out.push({ a: e(d > 0 ? lo : hi), b: e(d > 0 ? hi : lo), tips: [1], dash: false, c: color(l), short: true });
       }
       all.push(...out);
@@ -414,15 +435,34 @@
   const words = async (page, z) => { const [a, b, c, d, e, f] = page.getViewport({ scale: z }).transform; return (await page.getTextContent()).items.filter(i => i.str.trim()).map(i => { const m = i.transform; return { s: i.str, x: a * m[4] + c * m[5] + e, y: b * m[4] + d * m[5] + f, h: Math.hypot(m[2], m[3]) * z, r: Math.atan2(-(b * m[0] + d * m[1]), a * m[0] + c * m[1]) }; }); };
 
   // Alles zusammen: liefert Feld, Klasse und Schilder in Metern
+  function equip(res, T, f) {
+    const by = (o, l, R) => T.filter(q => l.includes(q.type) && Math.hypot(q.x - o.x, q.y - o.y) < R).sort((p, q) => Math.hypot(p.x - o.x, p.y - o.y) - Math.hypot(q.x - o.x, q.y - o.y));
+    // Pylonen und Hürden gehören oft zu mehreren Stationen und sind nur einmal gezeichnet. Darum stellt die App nie eigene dazu, sondern sagt, was sie nicht gefunden hat
+    res.need = []; for (const o of res.obs) {
+      const k = Rally.kit(o).map(q => q[0]); if (o.type === 'schild') o.bare = true; if (!k.length) continue; const jump = k.includes('sprung'), l = jump ? by(o, ['sprung'], 18) : by(o, ['kegel', 'pylone', 'schale'], 14);
+      if (!l.length) res.need.push([o.nums[0], jump ? 'Hürde' : k.includes('kegel') ? 'große Pylone' : k.includes('pylone') ? 'Pylonen' : 'Näpfe']);
+      if (jump) for (const h of l.slice(0, k.length)) if (!h.of) { h.of = o; if (Math.cos(h.rot - o.rot) < 0) h.rot += Math.PI; }
+    }
+    res.things = T.length; for (const { of, ...q } of T.map(q => ({ ...q }))) res.obs.push({ ...q, nums: [], x: Math.min(f.w - .2, Math.max(.2, q.x)), y: Math.min(f.h - .2, Math.max(.2, q.y)) });
+  }
+  function redWays(res) {
+    // Ein roter Strich mit Pfeilspitze ist ein Laufweg und keine Linie auf dem Boden
+    for (const w of res.ways) { if (!w.tips.length || !(parseInt(w.c.slice(1, 3), 16) > 150 && parseInt(w.c.slice(3, 5), 16) < 90)) continue; const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), c = (w.b[0] - w.a[0]) / L, s = (w.b[1] - w.a[1]) / L; res.obs = res.obs.filter(o => { if (o.type !== 'linie') return true; const x = o.x - w.a[0], y = o.y - w.a[1], u = x * c + y * s; return !(Math.abs(y * c - x * s) < .35 && u > 0 && u < L && Math.abs(Math.cos(o.rot) * c + Math.sin(o.rot) * s) > .97); }); }
+  }
   function run(im, o = {}) {
     const f = o.f || field(im, gray(im)); if (!f) return null; const k = f.h * (f.x1 - f.x0) / (f.w * (f.y1 - f.y0)), even = o.photo || Math.abs(k - 1) < .13;
     // Feld gestaucht gedruckt, die Schilder aber nicht: mit gleichmäßigem Maßstab lesen, danach die Lage auf echte Meter strecken.
     // Sind die Schilder kleiner gezeichnet als üblich, in passender Vergrößerung noch einmal lesen
-    const go = (z, probe) => plan(im, { ...o, probe, wide: even ? 1 : k, f: even && z === 1 ? f : { ...f, w: f.w * z, h: f.h * z / (even ? 1 : k) } }); let z = 1, res = go(1, !even); if (!o.photo && res.high && res.high < 8.1) { z = 8.9 / res.high; res = go(z); } else if (!even) res = go(1);
+    const go = (z, probe) => plan(im, { ...o, probe, wide: even ? 1 : k, f: even && z === 1 ? f : { ...f, w: f.w * z, h: f.h * z / (even ? 1 : k) } }); let z = 1, res = go(1, !even); const base = even && !o.photo ? res : null; if (!o.photo && res.high && res.high < 8.1) { z = 8.9 / res.high; res = go(z); } else if (!even) res = go(1);
+    // Kaum eine Schildnummer sicher gelesen: vielleicht sind sie in hellem Blau gedruckt, das sonst nur Laufpfeile haben
+    if (!o.photo && res.klasse !== 'F' && res.good < .4) { BRIGHT = true; const pads = Object.values(res.table).some(c => c.pad) ? [true] : [false]; for (const p of pads) for (const q of even && z === 1 ? [1, .8] : [z]) { if (res.good > .85) break; PADDED = p; const r = go(q); if (r.good > res.good + .05) { res = r; res.z = q; } } z = res.z || z; BRIGHT = PADDED = false; res.hard = res.good < .95; }
     if (even && z === 1) return res; const y = new Map(); if (even) res.obs.forEach(q => { q.y /= z; }); else {
       for (const l of Rally.groups(res.obs)) { const m = l.reduce((s, q) => s + q.y, 0) / l.length; for (const q of l) y.set(q, (m * k + q.y - m) / z); } for (const q of res.obs) q.y = y.has(q) ? y.get(q) : q.y * k / z; }
     for (const w of res.ways || []) for (const p of [w.a, w.b]) { p[0] /= z; p[1] *= (even ? 1 : k) / z; }
-    for (const q of res.obs) { q.x = Math.min(f.w - .2, Math.max(.2, q.x / z)); q.y = Math.min(f.h - .2, Math.max(.2, q.y)); } res.f = f; res.F = flat(im, f); return res;
+    for (const q of res.obs) { q.x = Math.min(f.w - .2, Math.max(.2, q.x / z)); q.y = Math.min(f.h - .2, Math.max(.2, q.y)); } 
+    // Geräte und Laufwege haben feste Maße: sie kommen immer aus dem Durchgang ohne Vergrößerung
+    if (base && base.T && res !== base) { for (const q of base.T) delete q.of; res.obs = res.obs.filter(q => q.type === 'schild'); res.ways = base.ways; const S = res.obs; equip(res, base.T.filter(q => !['pylone', 'schale'].includes(q.type) || !S.some(o => Math.hypot(o.x - q.x, o.y - q.y) < .7)), f); redWays(res); }
+    res.f = f; res.F = flat(im, f); return res;
   }
   function plan(im, { text = [], pics = [], f, table = null, photo = false, wide = 1, probe = false }) {
     const D = window.Detect, P = D.PPM; let t = tableText(text, f);
@@ -430,8 +470,10 @@
     if (!t.klasse) { const c = Object.values(t.map).map(k => k.code[0]); t.klasse = c.includes('3') ? '3' : c.includes('2') ? '2' : c.includes('1') ? '1' : 'B'; }
     const F = flat(im, f), W = F.width, H = F.height, res = { f, klasse: t.klasse, obs: [], table: t.map, F, miss: [] }; let max = 0, seen = null; if (photo) { const g = gray(F), { r, c } = ringNumbers(flat(im, f, 2), rings(F, g, W, H)); seen = { r, c, has: n => c.some(l => l[n] > (t.map[n] ? .7 : .9)) }; }
     for (let n = 1, k = 0; n <= 30 && (!photo || n < 6 || n - max < 4); n++) if ((t.map[n] || seen && seen.has(n)) && ++k >= n * .6 && (n < 3 || t.map[n - 1] || t.map[n - 2] || seen && (seen.has(n - 1) || seen.has(n - 2) || seen.has(n - 3)))) max = n; for (const n in t.map) if (+n > max) delete t.map[n]; if (max < 5) return res;
-    const show = c => c.code[0] === 'B' ? c.code.slice(-2) : c.code.slice(-3); if (probe) { res.high = locate(F, F, [...new Set(Object.values(t.map).map(show))].slice(0, 9), t.fci).h; return res; }
+    const show = c => c.code[0] === 'B' && !(PADDED && c.pad) ? c.code.slice(-2) : c.code.slice(-3); if (probe) { res.high = locate(F, F, [...new Set(Object.values(t.map).map(show))].slice(0, 9), t.fci).h; return res; }
     const mx = f.w / (f.x1 - f.x0), my = f.h / (f.y1 - f.y0), dots = pics.map(p => ({ x: (p.x - f.x0) * mx * P, y: (p.y - f.y0) * my * P, w: p.w * mx, h: p.h * my, r: p.w * mx * P * .47 })).filter(p => p.w > .3 && p.w < .6 && Math.abs(p.w - p.h) < .06 && p.x > 9 && p.y > 9 && p.x < W - 9 && p.y < H - 9), drawn = dots.length === max;
+    // Internationale Pläne: die Kreise sind oft kleine, knapp beschnittene Bilder
+    if (t.fci && !drawn) for (const p of pics) { const w = p.w * mx, h = p.h * my, x = (p.x - f.x0) * mx * P, y = (p.y - f.y0) * my * P; if (w > .27 && h > .27 && w < .6 && h < .6 && Math.abs(w - h) < .16 && x > 9 && y > 9 && x < W - 9 && y < H - 9 && !dots.some(d => Math.hypot(d.x - x, d.y - y) < 6)) dots.push({ x, y, w, h, r: Math.max(w, h) * P * .47 }); }
     // Stationskreise: im PDF oft einzelne Bilder, meist in der Reihenfolge der Stationen abgelegt; sonst im Bild gesucht
     const g = gray(F); let rs = seen ? seen.r : dots.concat(rings(F, g, W, H, 13, wide).filter(c => !dots.some(d => Math.hypot(d.x - c.x, d.y - c.y) < 9))), sc = seen ? seen.c : []; if (!seen) {
       // je Stelle nur die zwei Kreise weiterprüfen, in denen am ehesten eine Zahl steht
@@ -445,28 +487,35 @@
     } if (!seen) rs.forEach((o, i) => { const e = o.s ? Math.min(.1, Math.max(0, (o.s - 280) / 2000)) : .1; sc[i] = sc[i].map(v => v > .5 ? v + e : v); });
     // jeder Kreis gehört zu genau einer Station
     const NC = Math.max(max, rs.length) + max, own = seen ? [] : D.hungarian(Array.from({ length: NC }, (_, i) => Array.from({ length: NC }, (_, j) => i >= max ? 0 : j < rs.length ? 1 - sc[j][i + 1] : .5))).slice(0, max).map((j, i) => j < rs.length ? { x: rs[j].x, y: rs[j].y, v: sc[j][i + 1] } : null), near = (n, p) => { const o = own[n - 1]; if (o && o.v > .6) { const d = Math.hypot(o.x - p.x, o.y - p.y) / P; return d < 3 ? .55 * (1 - Math.max(0, d - 1.7) / 1.4) : -Math.min(.35, (d - 3) * .12); } let b = 0; rs.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.y - p.y) / P; if (d < 3) b = Math.max(b, (sc[i][n] - .45) * (1 - Math.max(0, d - 1.7) / 1.4)); }); return b; };
-    const G = flat(im, f, 2), list = []; for (let n = 1; n <= max; n++) list.push(t.map[n] ? show(t.map[n]) : '?'); const adds = Object.values(t.map).filter(c => c.add).map(c => 'Z' + c.add), L = photo ? { found: {} } : locate(F, G, list.concat(adds), t.fci, near), px = (f.x1 - f.x0) / f.w * PAD, fp = { x0: f.x0 - px, x1: f.x1 + px, y0: f.y0 - px, y1: f.y1 + px, w: f.w + 2 * PAD, h: f.h + 2 * PAD }, LP = photo && locatePhoto(flat(im, fp), flat(im, fp, 2), list, rs, sc, t.fci, n => t.map[n] && t.map[n].d > CUT2);
+    near.own = own; const G = flat(im, f, 2), list = []; for (let n = 1; n <= max; n++) list.push(t.map[n] ? show(t.map[n]) : '?'); const adds = Object.values(t.map).filter(c => c.add).map(c => 'Z' + c.add), L = photo ? { found: {} } : locate(F, G, list.concat(adds), t.fci, near), px = (f.x1 - f.x0) / f.w * PAD, fp = { x0: f.x0 - px, x1: f.x1 + px, y0: f.y0 - px, y1: f.y1 + px, w: f.w + 2 * PAD, h: f.h + 2 * PAD }, LP = photo && locatePhoto(flat(im, fp), flat(im, fp, 2), list, rs, sc, t.fci, n => t.map[n] && t.map[n].d > CUT2);
     const add = (n, x, y, rot, check) => { const c = t.map[n]; res.obs.push({ type: 'schild', code: c.code, ...(c.add && { add: c.add }), nums: [n], x: Math.min(f.w - .3, Math.max(.3, x)), y: Math.min(f.h - .3, Math.max(.3, y)), rot, ...((check || c.d < (Object.keys(t.map).length < max ? CUT2 : CUT)) && { check: true }) }); };
-    res.high = L.h; const good = Object.entries(L.found).filter(([k, r]) => k[0] !== 'Z' && r.s > .6).length, want = Object.keys(t.map).length;
+    res.high = L.h; const good = Object.entries(L.found).filter(([k, r]) => k[0] !== 'Z' && r.s > .6).length, want = Object.keys(t.map).length; res.good = good / want;
     // Schilder als Bilder im PDF; manche Pläne zerlegen jedes Schild in ungedrehte Streifen, dann bleibt die Blickrichtung geschätzt
     let pc = pics.map(p => ({ x: (p.x - f.x0) * mx, y: (p.y - f.y0) * my, w: p.w * mx, h: p.h * my, a: p.a })).filter(p => p.x > 0 && p.y > 0 && p.x < f.w && p.y < f.h && Math.max(p.w, p.h) < 2.6); const flatPics = pc.every(p => Math.abs(p.a) < .02);
+    // genau übereinanderliegende Streifen gehören zu einem Bild
+    if (flatPics) { const S = []; for (const p of pc.sort((a, b) => a.y - b.y)) { const s = S.find(q => Math.abs(q.x - p.x) < .04 && Math.abs(q.w - p.w) < .05 && Math.abs(q.y + q.h / 2 - (p.y - p.h / 2)) < .07 && q.h + p.h < 2.6); if (s) { const y0 = s.y - s.h / 2, y1 = p.y + p.h / 2; s.y = (y0 + y1) / 2; s.h = y1 - y0; } else S.push({ ...p }); } pc = S; }
     if (flatPics) { const G = []; for (const p of pc.filter(p => Math.min(p.w, p.h) > .35 && Math.max(p.w, p.h) > .7)) { const t = G.filter(g => g.some(q => Math.hypot(q.x - p.x, q.y - p.y) < .64)), u = [p].concat(...t); for (const g of t) G.splice(G.indexOf(g), 1); G.push(u); } pc = G.map(g => { const x0 = Math.min(...g.map(p => p.x - p.w / 2)), x1 = Math.max(...g.map(p => p.x + p.w / 2)), y0 = Math.min(...g.map(p => p.y - p.h / 2)), y1 = Math.max(...g.map(p => p.y + p.h / 2)); return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, a: 0 }; }); }
     pc = pc.filter(p => Math.min(p.w, p.h) > .55);
+    const late = [];
     if (LP) {
-      for (let n = 1; n <= max; n++) { const r = LP.found[n], k = LP.own[n - 1] > .55 && LP.at[n - 1]; if (r && r.guess) { t.map[n] = { ...key(r.text, t.fci), d: 1 }; } if (!t.map[n]) continue; if (r) { const m = mid(r, t.fci); add(n, m.x / P, m.y / P, r.a - Math.PI / 2, r.guess || r.s < .45 || r.c > .45); } else if (k) add(n, k.x / P, k.y / P, 0, true); }
+      for (let n = 1; n <= max; n++) { const r = LP.found[n], k = LP.own[n - 1] > .55 && LP.at[n - 1]; if (r && r.guess) { t.map[n] = { ...key(r.text, t.fci), d: 1 }; } if (!t.map[n]) continue; if (r) { const m = mid(r, t.fci); add(n, m.x / P, m.y / P, r.a - Math.PI / 2, r.guess || r.s < .45 || r.c > .45); } else if (k) late.push([n, k.x / P, k.y / P]); }
     } else if (good > want * .6 && !(t.fci && pc.length >= want * .8)) for (let n = 1; n <= max; n++) {
       if (!t.map[n]) continue; const r = L.found[n], o = own[n - 1];
-      if (r) { const m = mid(r, t.fci); add(n, m.x / P, m.y / P, r.a - Math.PI / 2, r.s < .5 && near(n, m) < .1 || near(n, m) < -.2); } else if (o && o.v > .6) add(n, o.x / P, o.y / P, 0, true);
+      if (r) { const m = mid(r, t.fci); add(n, m.x / P, m.y / P, r.a - Math.PI / 2, r.s < .5 && near(n, m) < .1 || near(n, m) < -.2); } else if (o && o.v > .6) late.push([n, o.x / P, o.y / P]);
     } else {                                                   // Schildnummern im Feld unlesbar klein: über die Stationskreise gehen
       const N = Math.max(max, rs.length) + max, M = Array.from({ length: N }, (_, i) => Array.from({ length: N }, (_, j) => i >= max ? 0 : j < rs.length ? 1 - sc[j][i + 1] : .55)), as = D.hungarian(M), at = []; for (let i = 0; i < max; i++) if (as[i] < rs.length) at[i + 1] = { x: rs[as[i]].x / P, y: rs[as[i]].y / P };
       const ns = Object.keys(t.map).map(Number).filter(n => at[n]), K = Math.max(ns.length, pc.length) + ns.length, Q = Array.from({ length: K }, (_, i) => Array.from({ length: K }, (_, j) => { if (i >= ns.length) return 0; const p = pc[j]; if (!p) return 2.6; const c = Math.cos(p.a), s = Math.sin(p.a), dx = at[ns[i]].x - p.x, dy = at[ns[i]].y - p.y; return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - p.w / 2), Math.max(0, Math.abs(dy * c - dx * s) - p.h / 2)) + .1 * Math.hypot(dx, dy); })), ps = pc.length ? D.hungarian(Q) : [];
-      ns.forEach((n, i) => { const p = Q[i][ps[i]] < 2.5 && pc[ps[i]], b = at[n], q = at[n + 1] || at[n - 1] || b, k = at[n + 1] ? 1 : -1; const go = Math.atan2(k * (q.y - b.y), k * (q.x - b.x)), dia = Math.abs(p.w - p.h) < .2, rot = !flatPics ? p.a - Math.PI / 2 : dia ? go : p.w > p.h ? (Math.sin(go) > 0 ? 1 : -1) * Math.PI / 2 : Math.cos(go) > 0 ? 0 : Math.PI; if (p) { add(n, p.x, p.y, rot, false); if (flatPics) res.guess = true; } else add(n, b.x, b.y, Math.atan2(k * (q.y - b.y), k * (q.x - b.x)), true); });
+      ns.forEach((n, i) => { const p = Q[i][ps[i]] < 2.5 && pc[ps[i]], b = at[n], q = at[n + 1] || at[n - 1] || b, k = at[n + 1] ? 1 : -1; const go = Math.atan2(k * (q.y - b.y), k * (q.x - b.x)), dia = Math.abs(p.w - p.h) < .2, rot = !flatPics ? p.a - Math.PI / 2 : dia ? go : p.w > p.h ? (Math.sin(go) > 0 ? 1 : -1) * Math.PI / 2 : Math.cos(go) > 0 ? 0 : Math.PI; if (p) { add(n, p.x, p.y, rot, false); if (flatPics) res.guess = true; } else late.push([n, b.x, b.y, Math.atan2(k * (q.y - b.y), k * (q.x - b.x))]); });
     }
+    // Steht am Kreis kein eigenes Schild, aber dasselbe Schild einer anderen Station, wird es zweimal gelaufen
+    for (const [n, x, y, rot = 0] of late) { const c = t.map[n], s = res.obs.filter(o => o.type === 'schild' && !o.check && o.code === c.code && (o.add || '') === (c.add || '') && Math.hypot(o.x - x, o.y - y) < 2.4).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (s) s.nums = s.nums.concat(n).sort((a, b) => a - b); else add(n, x, y, rot, true); }
     const has = new Set(res.obs.flatMap(o => o.nums)); res.miss = Array.from({ length: max }, (_, i) => i + 1).filter(n => !has.has(n));
     // Start und Ziel
     const st = n => res.obs.find(o => o.nums.includes(n)), last = Math.max(0, ...has), B = blobs(F, W, H, photo).map(b => ({ ...b, x: b.x / P, y: b.y / P })).filter(b => !res.obs.some(o => Math.hypot(o.x - b.x, o.y - b.y) < .9)), pick = (l, o) => o && l.sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y))[0];
+    // Internationale Pläne: Start und Ziel sind Bilder ganz ohne Rot, der Start fast ganz blau, der Stern nur zum Teil
+    const free = (lo, hi, not) => pc.filter(p => { if (Math.min(p.w, p.h) < .7 || Math.max(p.w, p.h) > 2 || res.obs.concat(not || []).some(o => Math.hypot(o.x - p.x, o.y - p.y) < .9)) return false; let n = 0, b = 0, r = 0; const q = .38 * Math.min(p.w, p.h) * P; for (let j = -q; j <= q; j++) for (let i = -q; i <= q; i++) { const x = Math.round(p.x * P + i), y = Math.round(p.y * P + j); if (x < 0 || y < 0 || x >= W || y >= H) continue; const z = (y * W + x) * 4, D0 = F.data; n++; if (D0[z + 2] > 80 && D0[z + 2] - D0[z] > 40) b++; if (D0[z] - D0[z + 2] > 60) r++; } return n && r < n * .01 && b > n * lo && b < n * hi; });
     const first = st(Math.min(...has)), a = pick(B.filter(b => b.c === (t.fci ? 3 : 1) && b.fill > .7 && b.w > .6 && b.h > .6), first)
-      || !t.fci && !photo && pick(B.filter(b => b.c === 1 && b.fill > .38 && b.fill < .62 && Math.min(b.w, b.h) > .9 && Math.abs(b.w - b.h) < .25), first), z = pick(B.filter(b => b.c === (t.fci ? 3 : 2) && b.fill > (photo ? .2 : .27) && b.fill < .58 && Math.max(b.w, b.h) > .62), st(last)), o1 = st(Math.min(...has)), o2 = st(last);
+      || !t.fci && !photo && pick(B.filter(b => b.c === 1 && b.fill > .38 && b.fill < .62 && Math.min(b.w, b.h) > .9 && Math.abs(b.w - b.h) < .25), first) || t.fci && pick(free(.6, 1), first), z = pick(B.filter(b => b.c === (t.fci ? 3 : 2) && b.fill > (photo ? .2 : .27) && b.fill < .58 && Math.max(b.w, b.h) > .62), st(last)) || t.fci && pick(free(.14, .72, a), st(last)), o1 = st(Math.min(...has)), o2 = st(last);
     if (a) res.obs.unshift({ type: 'schild', code: 'start', nums: [], x: a.x, y: a.y, rot: Math.atan2(o1.y - a.y, o1.x - a.x) });
     if (z) res.obs.push({ type: 'schild', code: 'ziel', nums: [], x: z.x, y: z.y, rot: Math.atan2(z.y - o2.y, z.x - o2.x) });
     // Pläne nach der Ordnung vor 2027: 302 mit Zusatz a bis e war „Umdrehen, aus dem Winkel in Vorsitz“ (jetzt 214), 116 war „Doppelkehrt“ (jetzt 36)
@@ -474,15 +523,10 @@
     for (const o of res.obs) if (o.type === 'schild' && Rally.SIGNS[o.code].add && !o.add) o.check = true;      // Zusatzschild ist Pflicht, war aber nicht zu lesen
     if (!t.fci) boxes(F, res.obs);
     // Geräte aus dem Plan. Wo der Plan sie zeigt, stellt die App zu diesem Schild nichts mehr selbst dazu
-    const T = things(G, res.obs, photo && LP.all.filter(w => w.v > .9 && w.u > -.2).map(w => { const m = mid(w, t.fci); return { x: m.x / P, y: m.y / P }; })), by = (o, l, R) => T.filter(q => l.includes(q.type) && Math.hypot(q.x - o.x, q.y - o.y) < R).sort((p, q) => Math.hypot(p.x - o.x, p.y - o.y) - Math.hypot(q.x - o.x, q.y - o.y));
-    // Pylonen und Hürden gehören oft zu mehreren Stationen und sind nur einmal gezeichnet. Darum stellt die App nie eigene dazu, sondern sagt, was sie nicht gefunden hat
-    res.need = []; for (const o of res.obs) {
-      const k = Rally.kit(o).map(q => q[0]); if (o.type === 'schild') o.bare = true; if (!k.length) continue; const jump = k.includes('sprung'), l = jump ? by(o, ['sprung'], 18) : by(o, ['kegel', 'pylone', 'schale'], 14);
-      if (!l.length) res.need.push([o.nums[0], jump ? 'Hürde' : k.includes('kegel') ? 'große Pylone' : k.includes('pylone') ? 'Pylonen' : 'Näpfe']);
-      if (jump) for (const h of l.slice(0, k.length)) if (!h.of) { h.of = o; if (Math.cos(h.rot - o.rot) < 0) h.rot += Math.PI; }
-    }
-    res.things = T.length; for (const { of, ...q } of T) res.obs.push({ ...q, nums: [], x: Math.min(f.w - .2, Math.max(.2, q.x)), y: Math.min(f.h - .2, Math.max(.2, q.y)) });
-    try { res.ways = photo ? [] : ways(F, res.obs, t.fci); } catch (e) { console.error(e); }
+    const T = things(G, res.obs, photo && LP.all.filter(w => w.v > .9 && w.u > -.2).map(w => { const m = mid(w, t.fci); return { x: m.x / P, y: m.y / P }; }));
+    res.T = T; equip(res, T, f);
+    try { res.ways = photo ? [] : ways(F, res.obs, t.fci);
+    redWays(res); } catch (e) { console.error(e); }
     return res;
   }
   window.RallyRead = { photo, run, field, gray, straighten, pics, words };
