@@ -15,7 +15,7 @@
     wand: { name: 'A-Wand', L: 4.2, W: 1.1, long: true },
     wippe: { name: 'Wippe', L: 3.5, W: .3, long: true },
     // Rally Obedience, Bau in rally.js
-    schild: { name: 'Schild', L: .3, W: .4, rally: true }, sprung: { name: 'Offene Hürde', L: .6, W: 1.24, rally: true },
+    schild: { name: 'Schild', L: .24, W: .32, rally: true }, sprung: { name: 'Offene Hürde', L: .6, W: 1.24, rally: true },
     pylone: { name: 'Pylone', L: .25, W: .25, rally: true }, kegel: { name: 'Große Pylone', L: .4, W: .4, rally: true }, schale: { name: 'Futterschale', L: .26, W: .26, rally: true },
   };
   const line = o => o.line || (o.type === 'tunnel' ? [0, 1, 2, 3, 4, 5, 6].map(i => [(i / 6 - .5) * (o.len || 5), 0]) : null);
