@@ -123,13 +123,13 @@ ${meshes.join('')}
   function scene({ items, W, H, ecke = 'vl', quer = false, hoch = 0 }) {
     const T = THREE, { root, items: L, frame } = AR.course(items, W, H), lam = c => new T.MeshLambertMaterial({ color: c });
     frame.traverse(q => { if (q.isMesh) { q.userData.top = true; q.position.y = .01; } }); root.add(frame);
-    for (const { g, foot, lab } of L) {
+    for (const { o, g, foot, lab } of L) {
       foot.traverse(q => { q.userData.top = q.isMesh; });
       if (!lab.isSprite) { g.remove(lab); continue; }       // Sprites kennt USDZ nicht: Nummer auf allen vier Seiten eines Würfels
       const img = lab.material.map.image, c = document.createElement('canvas'), k = Math.min(1, 384 / img.width); c.width = img.width * k; c.height = img.height * k; const x = c.getContext('2d'), rally = lab.scale.x > 1; x.fillStyle = rally ? '#ffffff' : '#e4002b'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      const w = rally ? .7 : .42, h = w * c.height / c.width, m = new T.MeshBasicMaterial({ map: { image: c } }), geo = new T.PlaneGeometry(w, h), box = new T.Group(); m.map = { image: c };
+      const t = o.group, w = rally ? t ? .6 : .7 : .42, h = w * c.height / c.width, m = new T.MeshBasicMaterial({ map: { image: c } }), geo = new T.PlaneGeometry(w, h), box = new T.Group(); m.map = { image: c };
       for (let i = 0; i < 4; i++) { const q = new T.Mesh(geo, m); q.rotation.y = i * Math.PI / 2; q.position.set(Math.sin(i * Math.PI / 2) * w / 2, 0, Math.cos(i * Math.PI / 2) * w / 2); box.add(q); }
-      box.position.copy(lab.position); if (rally) box.position.y = .6 + h / 2; g.remove(lab); g.add(box);
+      box.position.copy(lab.position); if (rally) box.position.y = .6 + h / 2 + (t ? (t.n - 1 - t.i) * (h + .03) : 0); g.remove(lab); g.add(box);
     }
     // Ab hier aus Sicht der Person: Sie steht an ihrer Ecke (Nullpunkt) und schaut am Rand entlang, der Platz liegt links oder rechts.
     // Der Rand mit dem Zaun läuft immer geradeaus von ihr weg, dafür wird der Platz gedreht.

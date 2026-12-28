@@ -114,8 +114,9 @@
       for (const s of [.32, -.32]) { const p = []; for (let i = 0; i <= 40; i++) { const q = c.getPoint(i / 40), t = c.getTangent(i / 40); p.push(new T.Vector3(q.x - t.z * s, .012, q.z + t.x * s)); } g.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(p), 40, .018, 4), m)); }
     } else { for (const s of [1, -1]) { bar(0, s * W / 2, L, .04); bar(s * L / 2, 0, .04, W); } }
     if (o.type === 'schild') for (const [t, x, z] of Rally.kit(o)) { const k = TYPES[t]; for (const e of [1, -1]) { bar(x, z + e * k.W / 2, k.L, .04); bar(x + e * k.L / 2, z, .04, k.W); } }
+    const t = o.group; if (t && t.i) return g;              // Gruppe: ein Pfeil für alle, in der Mitte davor
     const s = new T.Shape(); s.moveTo(.32, 0); s.lineTo(0, .17); s.lineTo(0, -.17); const a = new T.Mesh(new T.ShapeGeometry(s), m); a.rotation.x = -Math.PI / 2;
-    const st = o.type === 'tunnel' ? line(o)[0] : [-L / 2, 0]; a.position.set(st[0] - .6, .014, st[1]); g.add(a);
+    const st = o.type === 'tunnel' ? line(o)[0] : t ? [t.along - Math.abs(t.along) - L / 2, t.right] : [-L / 2, 0]; a.position.set(st[0] - .6, .014, st[1]); g.add(a);
     return g;
   }
   window.Models = { TYPES, build, label, footprint, size, line };

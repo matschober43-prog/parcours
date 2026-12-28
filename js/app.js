@@ -212,9 +212,9 @@
   const track = l => el('polyline', { points: stations(l).map(o => [o.x, o.y]).join(' '), fill: 'none', stroke: '#7f8fa3', 'stroke-width': .09, 'stroke-dasharray': '.45 .35' });
   // Abstände nach PO: 3 m zwischen den Stationen, 5 m vom Sprung bis zum nächsten Schild
   function close(l) {
-    const s = stations(l), out = [];
+    const s = stations(l), out = [], team = C.klasse === 'F' ? [] : Rally.groups(C.obs).map(g => g.flatMap(o => o.nums));
     for (let i = 1; i < s.length; i++) {
-      const a = s[i - 1], b = s[i]; if (rank(a) === rank(b)) continue; const d = Math.hypot(a.x - b.x, a.y - b.y), nm = o => o.nums.join('/') || Rally.get(o).name; if (d < 2.95) out.push(`${nm(a)} und ${nm(b)} nur ${de(d)} m`);
+      const a = s[i - 1], b = s[i]; if (rank(a) === rank(b) || team.some(g => g.includes(a.nums[0]) && g.includes(b.nums[0]))) continue; const d = Math.hypot(a.x - b.x, a.y - b.y), nm = o => o.nums.join('/') || Rally.get(o).name; if (d < 2.95) out.push(`${nm(a)} und ${nm(b)} nur ${de(d)} m`);
       else if (Rally.get(a).set === 'vdh') for (const [t, x, y] of Rally.kit(a)) if (t === 'sprung') { const c = Math.cos(a.rot), n = Math.sin(a.rot), e = Math.hypot(a.x + x * c - y * n - b.x, a.y + x * n + y * c - b.y); if (e < 4.95) { out.push(`${nm(b)} nur ${de(e)} m nach dem Sprung (5 m nötig)`); } }
     }
     return out;
@@ -323,7 +323,16 @@
   // Planmeter -> Platzmeter (y noch nach unten). Nur die Abstände wachsen, die Geräte nicht.
   function onField() { const { W, H, s, dx, dy, r } = C.place, c = Math.cos(r * deg), n = Math.sin(r * deg); return C.obs.map(o => { const x = (o.x - C.w / 2) * s, y = (o.y - C.h / 2) * s; return { ...o, check: undefined, x: W / 2 + dx + x * c - y * n, y: H / 2 + dy + x * n + y * c, rot: o.rot + r * deg }; }); }
   // für 3D und AR: y zählt von der vorderen Platzkante weg, Winkel gegen den Uhrzeigersinn
-  const placed = () => onField().map(o => ({ ...o, ...(C.klasse === 'F' && { fci: true }), y: C.place.H - o.y, rot: -o.rot })).sort((a, b) => rally() ? rank(a) - rank(b) : (a.nums[0] || 99) - (b.nums[0] || 99));
+  // Mehrschildübungen rücken in echt zusammen. In der Zeichnung bleiben sie auseinander, sonst wären sie nicht lesbar
+  function tight() {
+    const l = onField(); if (!rally() || C.klasse === 'F') return l;
+    for (const g of Rally.groups(C.obs)) {
+      const m = g.map(o => l[C.obs.indexOf(o)]), rot = m[0].rot, c = Math.cos(rot), n = Math.sin(rot), x = m.reduce((s, o) => s + o.x, 0) / m.length, y = m.reduce((s, o) => s + o.y, 0) / m.length;
+      Rally.slots(g).forEach((p, i, all) => Object.assign(m[i], { rot, x: x + p.along * c - p.right * n, y: y + p.along * n + p.right * c, group: { i, n: m.length, along: -p.along, right: -p.right } }));
+    }
+    return l;
+  }
+  const placed = () => tight().map(o => ({ ...o, ...(C.klasse === 'F' && { fci: true }), y: C.place.H - o.y, rot: -o.rot })).sort((a, b) => rally() ? rank(a) - rank(b) : (a.nums[0] || 99) - (b.nums[0] || 99));
   function corners(o) { const c = Math.cos(o.rot), n = Math.sin(o.rot), { L, W } = Models.size(o), l = o.type === 'tunnel' ? Models.line(o).flatMap(p => [[p[0], p[1] - .3], [p[0], p[1] + .3]]) : [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]]; for (const [t, x, y] of Rally.kit(o)) for (const a of [-1, 1]) for (const b of [-1, 1]) l.push([x + a * TYPES[t].L / 2, y + b * TYPES[t].W / 2]); return l.map(([u, v]) => [o.x + u * c - v * n, o.y + u * n + v * c]); }
   // Platz, den der Hund am Zaun braucht: Sprünge m Meter in Laufrichtung davor und dahinter (seitlich dürfen sie nah stehen),
   // Steg, A-Wand und Wippe rundum 1 m, falls er herunterspringt, Tunnel und Slalom 1 m vor den Öffnungen.

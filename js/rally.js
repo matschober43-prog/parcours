@@ -257,6 +257,25 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     F222: d => [['sprung', 2, d * 1.6]], F320: d => [['sprung', 2, d * 1.6], ['sprung', 6, d * 1.6]], F420: d => [['sprung', 2, d * 1.2]], F421: d => [['sprung', -4, d * 2.5]],
     F319: rec, F408: rec, F409: rec, F410: d => [['kegel', 2, d * 3.5], ...rec(d)], F411: rec, F417: () => [['kegel', 1.5, 0]], F418: () => [['kegel', 1.5, 0]],
   };
+  /* Mehrschildübungen: bis zu 3 Schilder stehen direkt neben- oder untereinander an einer Station (VDH-Regelwerk 2027, Seite 18).
+   * Pläne zeichnen sie zu groß und deshalb mit Lücken. Zusammen gehören aufeinanderfolgende Nummern mit gleicher Blickrichtung,
+   * deren nächstes Schild rechts daneben oder davor liegt. Steht es in Laufrichtung dahinter, ist es eine eigene Station.
+   * Ergebnis: Listen von { o, side } in Laufreihenfolge, y zeigt im Plan nach unten. */
+  function groups(obs) {
+    const at = {}, out = []; for (const o of obs) if (o.type === 'schild') for (const n of o.nums) at[n] = at[n] || o;
+    let g = null; for (const n of Object.keys(at).map(Number).sort((a, b) => a - b)) {
+      const a = at[n - 1], b = at[n]; if (!a || a === b || out.some(l => l !== g && l.includes(b))) { g = null; continue; }
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), c = Math.cos(a.rot), s = Math.sin(a.rot), go = (dx * c + dy * s) / d, right = (dy * c - dx * s) / d;
+      const ok = Math.cos(a.rot - b.rot) > .96 && (d < 1 || d < (a.add || b.add ? 3.1 : 2.25) && (right > .6 || go < -.6));
+      if (!ok) { g = null; continue; } if (g && g.length < 3 && !g.includes(b)) g.push(b); else if (!g && !out.some(l => l.includes(a))) out.push(g = [a, b]); else g = null;
+    }
+    return out;
+  }
+  // Plätze in der Gruppe in Metern, bezogen auf ihre Mitte: along = in Laufrichtung, right = nach rechts. Die Schilder berühren sich.
+  function slots(g) {
+    const a = g[0], z = g[g.length - 1], c = Math.cos(a.rot), s = Math.sin(a.rot), dx = z.x - a.x, dy = z.y - a.y, side = Math.abs(dy * c - dx * s) >= Math.abs(dx * c + dy * s), w = g.map(o => side ? (o.add && ORIG[o.code] && ORIG['Z-' + o.add] ? .66 : .32) : .3), all = w.reduce((p, q) => p + q); let t = 0;
+    return g.map((o, i) => { const p = side ? t + .16 - all / 2 : all / 2 - t - .15; t += w[i]; return side ? { along: 0, right: p } : { along: p, right: 0 }; });
+  }
   const kit = o => o.type === 'schild' && !o.bare && KIT[o.code] ? KIT[o.code](o.side || -1) : [];
   const get = o => SIGNS[o.code] || SIGNS.start;
 
@@ -380,5 +399,5 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     const m = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); m.scale.set(1.24, 1.24 * H / 640, 1); m.center.set(.5, H > 360 ? .28 : .5); m.renderOrder = 10; return m;
   }
   const NAMES = { pylone: 'Pylone', kegel: 'Große Pylone', schale: 'Futterschale', sprung: 'Offene Hürde' };
-  window.Rally = { SIGNS, CLASSES, ADD, NAMES, signs, kit, get, face, build, label, load, restore, forget, count };
+  window.Rally = { SIGNS, CLASSES, ADD, NAMES, signs, kit, groups, slots, get, face, build, label, load, restore, forget, count };
 })();

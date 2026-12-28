@@ -7,12 +7,19 @@
   let S = null;                                            // laufende Sitzung
 
   // Baut den Parcours. Feldkoordinaten: x nach rechts, y vom Betrachter der Grundlinie weg.
+  // Größe der Tafel. Rally-Tafeln sind breiter als hoch, in einer Gruppe stehen sie übereinander: die erste Übung oben
+  function big(lab, o, v) {
+    if (o.type !== 'schild') { lab.scale.setScalar(v); return; }
+    const img = lab.material.map.image, k = img.height / img.width, g = o.group, w = v * (g ? 1.25 : 1.5); lab.scale.set(w, w * k, 1);
+    if (g) { const h = (v > 1 ? v : .6) * 1.25 * k; lab.position.y = .5 + lab.center.y * h + (g.n - 1 - g.i) * (h + .04); lab.renderOrder = v > .6 ? 11 : 10; }
+  }
   function world(course, live) {
     const T = THREE, root = new T.Group(), items = [];
     course.forEach(o => {
       const g = new T.Group(); g.position.set(o.x, 0, -o.y); g.rotation.y = o.rot;
       const solid = Models.build(o), foot = Models.footprint(o, '#00e5ff'), lab = o.type === 'schild' ? Rally.label(o) : Models.TYPES[o.type].rally ? new T.Group() : Models.label(o.nums.join('/') || '•');
       lab.position.set(o.type === 'tunnel' ? Models.line(o)[0][0] : Models.TYPES[o.type].long ? -Models.size(o).L / 2 : 0, o.type === 'wand' ? 2.1 : o.type === 'schild' ? .85 : 1.75, o.type === 'tunnel' ? Models.line(o)[0][1] : 0);
+      if (o.group) { lab.position.x = o.group.along; lab.position.z = o.group.right; }
       g.add(solid, foot, lab); root.add(g); items.push({ o, g, solid, foot, lab, done: false });
     });
     root.visible = !live; return { root, items };
@@ -142,14 +149,14 @@
     if (step === 'A') { say('Such dir zwei feste Punkte, zum Beispiel Laterne und Pfosten. Ziele am Boden auf den ersten (A) und tippe.'); $('arPlace').textContent = 'Punkt A setzen'; }
     if (step === 'B') { say(`Geh langsam zum zweiten Punkt (B)${S.D ? `, ${de(S.D, 2)} m weiter` : ', je weiter weg, desto genauer'}. Ziele am Boden darauf und tippe.`); $('arPlace').textContent = 'Punkt B setzen'; }
     if (step === 'dist') { say('Wie weit sind A und B auseinander?'); dist(); }
-    if (step === 'move') { S.items.forEach(it => { it.lab.scale.setScalar(.6); it.solid.visible = !it.done; }); moveText(); }
+    if (step === 'move') { S.items.forEach(it => { big(it.lab, it.o, .6); it.solid.visible = !it.done; }); moveText(); }
     if (step === 'fixA' || step === 'fixB') { const n = step.slice(3); say(`Stell dich an Punkt ${n}, ziele darauf und tippe.`); $('arPlace').textContent = `Punkt ${n} neu setzen`; }
     if (go) pick(S.sel);
   }
   function pick(i) {
     const n = S.items.length; if (!n) { say('Der Plan enthält keine Geräte.'); return; }
     S.sel = (i + n) % n;
-    S.items.forEach((it, k) => { it.lab.scale.setScalar(k === S.sel ? .95 : .6); it.lab.material.opacity = it.done && k !== S.sel ? .35 : 1; it.solid.visible = !S.ghost && !it.done; });
+    S.items.forEach((it, k) => { big(it.lab, it.o, k === S.sel ? .95 : .6); it.lab.material.opacity = it.done && k !== S.sel ? .35 : 1; it.solid.visible = !S.ghost && !it.done; });
     $('arDone').textContent = S.items[S.sel].done ? 'Doch nicht' : 'Steht';
     $('arDone').classList.toggle('on', S.items[S.sel].done); tick(true);
   }
@@ -273,7 +280,7 @@
     scene.background = new T.Color('#0d1117'); lights(scene);
     const f = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshLambertMaterial({ color: '#2b3a4b' })); f.rotation.x = -Math.PI / 2; f.position.set(W / 2, -.01, -H / 2); scene.add(f);
     const box = frame(W, H); box.children.forEach(q => q.material.color.set('#38d6ff')); scene.add(box);
-    const w = world(items, false); scene.add(w.root); w.items.forEach(i => { i.lab.scale.setScalar(1.1); });
+    const w = world(items, false); scene.add(w.root); w.items.forEach(i => { big(i.lab, i.o, 1.1); });
     let az = -.35, el = .75, dist = Math.max(W, H) * 1.15, live = true; const c = new T.Vector3(W / 2, 0, -H / 2);
     const draw = () => { if (!live) return; const a = canvas.clientWidth, b = canvas.clientHeight; if (!a) return; r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(a, b, false); cam.aspect = a / b; cam.fov = Math.min(80, 2 * Math.atan(Math.tan(22.5 * Math.PI / 180) * Math.max(1, 1.25 * b / a)) * 180 / Math.PI); cam.updateProjectionMatrix(); cam.position.set(c.x + Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, c.z + Math.cos(az) * Math.cos(el) * dist); cam.lookAt(c); r.render(scene, cam); };
     const pts = new Map(); let pinch = 0;
