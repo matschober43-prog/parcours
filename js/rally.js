@@ -231,6 +231,8 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
   for (const l of FCI.split('\n')) { const [n, icon, name] = l.split('|'); SIGNS['F' + n] = { code: 'F' + n, set: 'fci', cls: n[0], short: n, icon, name }; }
   // Zusatzschilder: bei diesen Übungen zwingend
   const ADD = { a: 'rechts herum, Halt', b: 'links herum, Halt', c: 'rechts herum, vorwärts', d: 'links herum, vorwärts', e: 'zurück zum Hund' };
+  // stehen als eigenes Schild rechts neben ihrem Hauptschild, ohne eigene Stationsnummer
+  const PLUS = {}; for (const [k, name] of [['a', 'Hund rechts herum, Halt'], ['b', 'Hund links herum, Halt'], ['c', 'Hund rechts herum, vorwärts'], ['d', 'Hund links herum, vorwärts'], ['e', 'Zurück zum Hund']]) PLUS['Z-' + k] = { code: 'Z-' + k, set: 'vdh', plus: true, short: 'Z' + k, icon: 'z' + k, name };
   for (const n of ['B-014', 'B-025', 'B-032', '1-108', '1-114', '1-115', '2-214', '2-221', '2-222', '3-308', '3-309', '3-319', '3-323']) SIGNS[n].add = true;
 
   // Auswahl Senioren nach Anhang 3
@@ -295,13 +297,14 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     }
     return out;
   }
-  // Plätze in der Gruppe in Metern, bezogen auf ihre Mitte: along = in Laufrichtung, right = nach rechts. Die Schilder berühren sich.
+  // Schilder einer Gruppe samt Zusatzschildern in Laufreihenfolge, mit Plätzen in Metern um ihre Mitte: along = in Laufrichtung,
+  // right = nach rechts. Die Schilder berühren sich. of = Stelle in g. Hintereinander passen drei Halter, sonst stehen sie nebeneinander
   function slots(g) {
-    const a = g[0], z = g[g.length - 1], c = Math.cos(a.rot), s = Math.sin(a.rot), dx = z.x - a.x, dy = z.y - a.y, side = Math.abs(dy * c - dx * s) >= Math.abs(dx * c + dy * s), w = g.map(o => side ? (o.add && ORIG[o.code] && ORIG['Z-' + o.add] ? .64 : .32) : .21), all = w.reduce((p, q) => p + q); let t = 0;
-    return g.map((o, i) => { const p = side ? t + .16 - all / 2 : all / 2 - t - .105; t += w[i]; return side ? { along: 0, right: p } : { along: p, right: 0, deep: true }; });
+    const l = g.flatMap((o, of) => o.add ? [{ of }, { of, add: o.add }] : [{ of }]), a = g[0], z = g[g.length - 1], c = Math.cos(a.rot), s = Math.sin(a.rot), dx = z.x - a.x, dy = z.y - a.y, n = l.length, side = n > 3 || Math.abs(dy * c - dx * s) >= Math.abs(dx * c + dy * s);
+    return l.map((p, i) => side ? { ...p, along: 0, right: (i - (n - 1) / 2) * .32 } : { ...p, along: ((n - 1) / 2 - i) * .21, right: 0, deep: true });
   }
   const kit = o => o.type === 'schild' && !o.bare && KIT[o.code] ? KIT[o.code](o.side || -1) : [];
-  const get = o => SIGNS[o.code] || SIGNS.start;
+  const get = o => SIGNS[o.code] || PLUS[o.code] || SIGNS.start;
 
   /* ---------- Schildbild ---------- */
   const arc = (cx, cy, r, a, b, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const t = (a + (b - a) * i / n) * Math.PI / 180; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; });
@@ -317,6 +320,9 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     slalom2: () => [dot(20, 50, 6), dot(44, 50, 6), dot(68, 50, 6), ['l', wave], [...arc(68, 50, 14, 0, 180), ...arc(44, 50, 10, 0, -180), ...arc(20, 50, 14, 0, 180), [6, 30]]], acht: () => [dot(50, 16), dot(50, 84), dot(16, 50), dot(84, 50), ['l', [...arc(34, 50, 13, 0, 360), ...arc(60, 50, 13, 180, 540)]]],
     zack: () => [[[14, 88], [14, 56], [60, 56], [60, 16]]], seite: () => [[[14, 50], [86, 50]], ['l', [[30, 84], [30, 70]]], ['l', [[66, 84], [66, 70]]]], hinten: () => [[[50, 70], [50, 12]], ['l', arc(50, 56, 34, 20, 160)]], vorn: () => [[[50, 90], [50, 44]], ['l', arc(50, 56, 34, 200, 340)]],
     weg: () => [['8', 50, 80, 14], [[50, 60], [50, 10]]], ruf: () => [mir(U(28, 22, 88, 62)), [[28, 96], [28, 76]]], sprung: () => [['l', [[14, 34], [58, 34]]], ['l', [[14, 22], [14, 50]]], ['l', [[58, 22], [58, 50]]], [[36, 90], [36, 12]], [[80, 90], [80, 20]]],
+    // Zusatzschilder von oben: Punkt = Mensch, der Hund kommt aus dem Vorsitz. e: der Mensch geht zurück zum Hund
+    za: () => [dot(54, 42, 9), arc(54, 42, 30, -60, 150), ['8', 20, 32, 16]], zc: () => [dot(56, 42, 9), arc(56, 42, 30, -60, 150), [[18, 58], [18, 10]]],
+    zb: () => [dot(72, 40, 9), arc(50, 38, 28, -80, -245), ['8', 66, 76, 16]], zd: () => [dot(84, 44, 9), arc(40, 42, 28, -90, -260), [[60, 90], [60, 10]]], ze: () => [['8', 26, 30, 18], [[76, 10], [76, 40]], arc(50, 54, 26, 0, 170)],
     zu: () => [U(10, 15, 86, 66), mir(U(10, 15, 86, 66))], weg2: () => [mir(U(56, 15, 86, 66)), U(56, 15, 86, 66)], wechsel: () => [U(8, 15, 86, 66), U(56, 15, 86, 66)], kegel: () => [['t', 50, 34, 22], [[16, 90], [16, 54], ...arc(50, 40, 36, 160, 350), [84, 70]]], winkel: () => [['8', 50, 80, 15], [[40, 58], [12, 20]], [[60, 58], [88, 20]]],
   };
   function icon(x, key, X, Y, S, ink) {
@@ -416,7 +422,7 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
       put(v, box(.31, P, .004), 0, 0); const s = new T.Mesh(new T.PlaneGeometry(.297, .21), new T.MeshBasicMaterial({ map: tex })); put(v, s, .004, .004); put(v, box(.31, .008, .012, '#dfe3e7'), -P / 2 + .001, .005);
       put(q, box(.31, rear, .004), rear / 2, -Math.cos(lean) * P / 2); q.position.z = dz; g.add(q);
     };
-    board(face(o), 0); if (o.add && ORIG[o.code] && ORIG['Z-' + o.add]) board(photo(ORIG['Z-' + o.add], 594), .32);     // Zusatzschild rechts daneben
+    board(face(o), 0);
     for (const [t, x, z] of kit(o)) g.add(prop(t, x, z)); return g;
   }
   // Große Tafel über dem Schild: links die Station, daneben groß die Schildnummer, darunter die Übung
@@ -425,11 +431,9 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     x.fillStyle = bg; x.strokeStyle = '#fff'; x.lineWidth = 10; x.beginPath(); x.moveTo(35, 5); x.arcTo(635, 5, 635, H - 5, 30); x.arcTo(635, H - 5, 5, H - 5, 30); x.arcTo(5, H - 5, 5, 5, 30); x.arcTo(5, 5, 635, 5, 30); x.fill(); x.stroke(); x.textBaseline = 'middle'; x.textAlign = 'center';
     if (n) { x.fillStyle = '#d3123a'; x.beginPath(); x.arc(112, 122, 88, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; fit(x, n, 112, 40, 145, 170, 130); }
     x.fillStyle = ink; const L = n ? 212 : 30, W = 610 - L; let f = 230; do { f -= 6; x.font = `700 ${f}px "Barlow Condensed",system-ui,Arial`; } while (x.measureText(s.short).width > W); x.fillText(s.short, L + W / 2, 130);
-    const z = o.add && ORIG['Z-' + o.add];
-    if (H > 360) { if (z) { x.drawImage(photo(r, 300), 15, 330); x.drawImage(photo(z, 300), 325, 330); } else x.drawImage(photo(r, 550), 45, 236); }
-    else if (s.set || o.add) fit(x, s.name + (o.add ? ` + ${o.add}) ${ADD[o.add]}` : ''), 320, 226, 590, 120, 62);
+    if (H > 360) x.drawImage(photo(r, 550), 45, 236); else if (s.set) fit(x, s.name, 320, 226, 590, 120, 62);
     const m = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); m.scale.set(1.24, 1.24 * H / 640, 1); m.center.set(.5, H > 360 ? .28 : .5); m.renderOrder = 10; return m;
   }
   const NAMES = { pylone: 'Pylone', kegel: 'Große Pylone', schale: 'Futterschale', sprung: 'Offene Hürde', linie: 'Linie am Boden', kreis: 'Kreis um Pylone' };
-  window.Rally = { SIGNS, CLASSES, ADD, NAMES, MARKED, signs, kit, marks, groups, slots, get, face, build, label, load, restore, forget, count };
+  window.Rally = { SIGNS, PLUS, CLASSES, ADD, NAMES, MARKED, signs, kit, marks, groups, slots, get, face, build, label, load, restore, forget, count };
 })();

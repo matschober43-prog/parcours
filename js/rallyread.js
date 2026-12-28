@@ -349,6 +349,7 @@
     if (z) res.obs.push({ type: 'schild', code: 'ziel', nums: [], x: z.x, y: z.y, rot: Math.atan2(z.y - o2.y, z.x - o2.x) });
     // Pläne nach der Ordnung vor 2027: 302 mit Zusatz a bis e war „Umdrehen, aus dem Winkel in Vorsitz“ (jetzt 214), 116 war „Doppelkehrt“ (jetzt 36)
     if (!t.fci) for (const o of res.obs) { const c = t.map[o.nums[0]]; if (!c) continue; const to = o.code === '3-302' && c.add ? '2-214' : c.old; if (to) { (res.old = res.old || []).push([o.nums[0], +o.code.slice(-3), to === '2-214' ? '214' : '36']); o.code = to; } }
+    for (const o of res.obs) if (o.type === 'schild' && Rally.SIGNS[o.code].add && !o.add) o.check = true;      // Zusatzschild ist Pflicht, war aber nicht zu lesen
     // Geräte aus dem Plan. Wo der Plan sie zeigt, stellt die App zu diesem Schild nichts mehr selbst dazu
     const T = things(G, res.obs, photo && LP.all.filter(w => w.v > .9 && w.u > -.2).map(w => { const m = mid(w, t.fci); return { x: m.x / P, y: m.y / P }; })), by = (o, l, R) => T.filter(q => l.includes(q.type) && Math.hypot(q.x - o.x, q.y - o.y) < R).sort((p, q) => Math.hypot(p.x - o.x, p.y - o.y) - Math.hypot(q.x - o.x, q.y - o.y));
     for (const o of res.obs) {

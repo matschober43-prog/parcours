@@ -166,9 +166,9 @@
   function tick(force) {                                       // Text mit Entfernung, viermal pro Sekunde
     const now = performance.now(); if (!S || S.step !== 'go' || !S.cam || (!force && now - last < 250)) return; last = now;
     const it = S.items[S.sel]; if (!it) return;
-    const p = it.g.getWorldPosition(new THREE.Vector3()), d = Math.hypot(p.x - S.cam.x, p.z - S.cam.z) / S.k, done = S.items.filter(i => i.done).length;
+    const p = it.g.getWorldPosition(new THREE.Vector3()), d = Math.hypot(p.x - S.cam.x, p.z - S.cam.z) / S.k, all = S.items.filter(i => !i.o.zu), done = all.filter(i => i.done).length;
     const sg = it.o.type === 'schild' && Rally.get(it.o);
-    let t = `${it.o.nums.join('/') || (sg ? '' : '•')} ${sg ? (sg.set ? `Schild ${sg.short}: ${sg.name}` : sg.name) + (it.o.add ? ` + ${it.o.add}` : '') : Models.TYPES[it.o.type].name}, ${d.toFixed(1).replace('.', ',')} m entfernt. ${done} von ${S.items.length} stehen.`;
+    let t = `${it.o.nums.join('/') || (sg ? '' : '•')}${sg && !it.o.nums.length ? '' : ' '}${sg ? (sg.set ? `${sg.plus ? 'Zusatzschild' : 'Schild'} ${sg.short}: ${sg.name}` : sg.name) : Models.TYPES[it.o.type].name}, ${d.toFixed(1).replace('.', ',')} m entfernt. ${done} von ${all.length} stehen.`;
     if (S.moved != null) t += ` Letzte Korrektur: ${Math.round(S.moved * 100)} cm.`;
     say(t);
   }

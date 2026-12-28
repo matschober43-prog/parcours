@@ -216,13 +216,14 @@
     if (o.type !== 'schild') { put(o.type, 0, 0); if (o.auto) return G; g.append(o.type === 'linie' ? el('rect', { x: -(o.len || 1.4) / 2, y: -.5, width: o.len || 1.4, height: 1, fill: 'transparent' }) : el('circle', { r: 1, fill: 'transparent' })); return G; }
     for (const [t, x, y] of Rally.kit(o)) put(t, x, y);
     g.append(el('rect', { x: -.16, y: -.5, width: .32, height: 1, rx: .08, fill: col }), el('path', { d: 'M-1.3 0h.75m-.28-.28l.32.28-.32.28', fill: 'none', stroke: col, 'stroke-width': .13, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), el('circle', { r: 1.1, fill: 'transparent' }));
-    const s = Rally.get(o), n = o.nums.join('/'), c = Math.cos(o.rot), q = Math.sin(o.rot), text = s.set ? s.short + (o.add || '') : s.short, f = 1.15 * k, a = n ? Math.max(1.3, .4 + n.length * .62) * k : 0, b = (.5 + text.length * .58) * k, w = a + b, h = 1.45 * k, y = o.y + c * (.75 + h / 2) + Math.abs(q) * .1, x = Math.min(lim + 1 - w / 2, Math.max(w / 2 - 1, o.x - q * (.75 + w / 2)));
+    const s = Rally.get(o), n = o.nums.join('/'), c = Math.cos(o.rot), q = Math.sin(o.rot), text = s.short, z = s.set && o.add ? 'Z' + o.add : '', f = 1.15 * k, a = n ? Math.max(1.3, .4 + n.length * .62) * k : 0, b = (.5 + text.length * .58) * k, e = z ? 1.75 * k : 0, w = a + b + e, h = 1.45 * k, y = o.y + c * (.75 + h / 2) + Math.abs(q) * .1, x = Math.min(lim + 1 - w / 2, Math.max(w / 2 - 1, o.x - q * (.75 + w / 2)));
     G.append(el('rect', { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: .3 * k, fill: s.set === 'fci' ? '#12328f' : '#ffc928', stroke: col, 'stroke-width': .1 }));
     if (n) G.append(el('rect', { x: x - w / 2, y: y - h / 2, width: a, height: h, rx: .3 * k, fill: col }), Object.assign(el('text', { x: x - w / 2 + a / 2, y: y + .41 * k, 'font-size': f, 'text-anchor': 'middle', fill: '#fff' }), { textContent: n }));
-    G.append(Object.assign(el('text', { x: x - w / 2 + a + b / 2, y: y + .41 * k, 'font-size': f, 'text-anchor': 'middle', fill: s.set === 'fci' ? '#fff' : '#1a1a1a' }), { textContent: text })); return G;
+    G.append(Object.assign(el('text', { x: x - w / 2 + a + b / 2, y: y + .41 * k, 'font-size': f, 'text-anchor': 'middle', fill: s.set === 'fci' ? '#fff' : '#1a1a1a' }), { textContent: text }));
+    if (z) G.append(el('rect', { x: x + w / 2 - e, y: y - h / 2, width: e, height: h, rx: .3 * k, fill: '#fff', stroke: col, 'stroke-width': .1 }), Object.assign(el('text', { x: x + w / 2 - e / 2, y: y + .41 * k, 'font-size': f, 'text-anchor': 'middle', fill: '#1a1a1a' }), { textContent: z })); return G;
   }
   // Reihenfolge: Start, Stationen, Ziel. Schilder mit gleicher Nummer bilden eine Station.
-  const rank = o => o.type !== 'schild' ? 1e4 : /^start/.test(o.code) ? -1 : o.code === 'ziel' ? 9e3 : o.nums[0] || 9500;
+  const rank = o => o.type !== 'schild' ? 1e4 : /^start/.test(o.code) ? -1 : o.code === 'ziel' ? 9e3 : (o.zu || o.nums)[0] || 9500;      // zu: Zusatzschild ohne eigene Zahl, steht hinter dieser Station
   const stations = l => l.filter(o => o.type === 'schild' && rank(o) < 9500).sort((a, b) => rank(a) - rank(b));
   const track = l => el('polyline', { points: stations(l).map(o => [o.x, o.y]).join(' '), fill: 'none', stroke: '#7f8fa3', 'stroke-width': .09, 'stroke-dasharray': '.45 .35' });
   // Abstände nach PO: 3 m zwischen den Stationen, 5 m vom Sprung bis zum nächsten Schild
@@ -258,14 +259,15 @@
     if (!o) {
       const K = Rally.CLASSES[C.klasse || 'B'], st = stations(C.obs).filter(x => Rally.get(x).set), wrong = st.filter(x => !K.ok(Rally.get(x))).map(x => Rally.get(x).short), used = C.obs.flatMap(x => x.nums), max = Math.max(0, ...used), miss = []; for (let i = 1; i <= max; i++) if (!used.includes(i)) miss.push(i);
       const c = document.createElement('select'); c.setAttribute('aria-label', 'Klasse'); c.append(...['B', '1', '2', '3', 'S', 'F'].map(k => new Option(k === 'F' ? 'FCI international' : 'VDH ' + Rally.CLASSES[k].name, k, false, k === (C.klasse || 'B')))); c.onchange = () => { C.klasse = c.value; save(); drawPlan(); };
-      const bad = [miss.length && `Es fehlt: ${miss.join(', ')}.`, wrong.length && `Nicht in dieser Klasse: ${wrong.join(', ')}.`, ...close(C.obs).slice(0, 3).map(t => 'Abstand: ' + t + '.')].filter(Boolean);
+      const plus = st.filter(x => Rally.get(x).add && !x.add).map(x => x.nums.join('/') || Rally.get(x).short);
+      const bad = [plus.length && `Zusatzschild fehlt bei Station ${plus.join(', ')}. Tippe das Schild an und wähle es aus.`, miss.length && `Es fehlt: ${miss.join(', ')}.`, wrong.length && `Nicht in dieser Klasse: ${wrong.join(', ')}.`, ...close(C.obs).slice(0, 3).map(t => 'Abstand: ' + t + '.')].filter(Boolean);
       P.replaceChildren(row(c), hint(st.length ? `${st.length} Schilder, erlaubt sind ${K.min} bis ${K.max}. Feld ${de(C.w)} × ${de(C.h)} m.` : 'Noch keine Schilder. Beginne mit Start.'), ...(bad.length ? [hint(bad.join(' '), 'warn')] : []), ...(src && C.id === src.id ? [btn('Feldgröße stimmt nicht', () => go('frame'))] : []), row(btn('Schild hinzufügen', () => choose(addSign)), btn('Weiter zum Platz', () => go('field'), 'btn'))); return;
     }
     const turn = d => edit(() => { o.rot += d * deg; }), kids = [], S = o.type === 'schild' && Rally.get(o);
     if (S) {
       const n = document.createElement('input'); n.value = o.nums.join(', '); n.inputMode = 'numeric'; n.placeholder = 'Station'; n.setAttribute('aria-label', 'Nummer der Station'); n.onchange = edit(() => { o.nums = (n.value.match(/\d+/g) || []).map(Number); });
-      const sw = btn('Anderes Schild', () => choose(s => { mark(); delete o.add; delete o.bare; Object.assign(o, s); if (s.type === 'schild' && Rally.get(s).add) o.add = 'a'; if (s.type !== 'schild') { delete o.code; o.nums = []; } save(); drawPlan(); })); kids.push(row(Rally.face(o, 300), ...(S.set ? [n] : []), sw));
-      if (S.add) { const a = document.createElement('select'); a.setAttribute('aria-label', 'Zusatzschild'); a.append(...Object.entries(Rally.ADD).map(([k, t]) => new Option(`Zusatz ${k}: ${t}`, k, false, k === o.add))); a.onchange = edit(() => { o.add = a.value; }); kids.push(row(a)); }
+      const sw = btn('Anderes Schild', () => choose(s => { mark(); delete o.add; delete o.bare; Object.assign(o, s); if (s.type === 'schild' && Rally.get(s).add) o.add = 'a'; if (s.type !== 'schild') { delete o.code; o.nums = []; } save(); drawPlan(); })); kids.push(row(Rally.face({ ...o, add: undefined }, 300), ...(S.set ? [n] : []), sw));
+      if (S.add) { const a = document.createElement('select'); a.setAttribute('aria-label', 'Zusatzschild'); a.append(...(o.add ? [] : [new Option('Zusatzschild wählen …', '', true, true)]), ...Object.entries(Rally.ADD).map(([k, t]) => new Option(`Z${k}: ${t}`, k, false, k === o.add))); a.onchange = edit(() => { o.add = a.value; }); kids.push(row(...(o.add ? [Rally.face({ code: 'Z-' + o.add }, 300)] : []), a)); }
     } else kids.push(hint(TYPES[o.type].name));
     kids.push(row(btn('↺ 15°', turn(-15)), btn('15° ↻', turn(15)), btn('90° ↻', turn(90))));
     if (Rally.kit(o).length) kids.push(row(btn('Hund ' + (o.side === 1 ? 'rechts' : 'links'), edit(() => { o.side = o.side === 1 ? -1 : 1; })), btn('Geräte einzeln verschieben', edit(() => { const c = Math.cos(o.rot), n = Math.sin(o.rot); for (const [t, x, y] of Rally.kit(o)) C.obs.push({ type: t, nums: [], x: o.x + x * c - y * n, y: o.y + x * n + y * c, rot: o.rot }); o.bare = true; }))));
@@ -344,10 +346,15 @@
   // Mehrschildübungen rücken in echt zusammen. In der Zeichnung bleiben sie auseinander, sonst wären sie nicht lesbar
   function tight() {
     const l = onField(); if (!rally() || C.klasse === 'F') return l;
-    for (const g of Rally.groups(C.obs)) {
+    const G = Rally.groups(C.obs), extra = []; for (const o of C.obs) if (o.type === 'schild' && o.add && !G.some(g => g.includes(o))) G.push([o]);
+    for (const g of G) {
       const m = g.map(o => l[C.obs.indexOf(o)]), rot = m[0].rot, c = Math.cos(rot), n = Math.sin(rot), x = m.reduce((s, o) => s + o.x, 0) / m.length, y = m.reduce((s, o) => s + o.y, 0) / m.length;
-      Rally.slots(g).forEach((p, i, all) => Object.assign(m[i], { rot, x: x + p.along * c - p.right * n, y: y + p.along * n + p.right * c, group: { i, n: m.length, along: -p.along, right: -p.right, deep: p.deep } }));
+      Rally.slots(g).forEach((p, i, all) => {
+        const put = { rot, x: x + p.along * c - p.right * n, y: y + p.along * n + p.right * c, group: { i, n: all.length, along: -p.along, right: -p.right, deep: p.deep } };
+        if (p.add) extra.push([m[p.of], { type: 'schild', code: 'Z-' + p.add, nums: [], zu: m[p.of].nums, ...put }]); else { delete m[p.of].add; Object.assign(m[p.of], put); }
+      });
     }
+    for (const [o, z] of extra) l.splice(l.indexOf(o) + 1, 0, z);      // Zusatzschild direkt nach seinem Hauptschild
     return l;
   }
   // Bodenlinien nach dem Regelwerk für die Schilder auf dem Platz, und zwar dieselben, die auch der Plan zeigt
