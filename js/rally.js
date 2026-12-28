@@ -285,14 +285,14 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
   const MARKED = ['3-301', '3-308', '3-313', '3-314', '3-320', '3-321', '3-324', '3-329', 'F410', ...RECALL];
   /* Mehrschildübungen: bis zu 3 Schilder stehen direkt neben- oder untereinander an einer Station (VDH-Regelwerk 2027, Seite 18).
    * Pläne zeichnen sie zu groß und deshalb mit Lücken. Zusammen gehören aufeinanderfolgende Nummern mit gleicher Blickrichtung,
-   * deren nächstes Schild rechts daneben oder davor liegt. Steht es in Laufrichtung dahinter, ist es eine eigene Station.
+   * deren nächstes Schild rechts daneben oder davor liegt. Hat der Plan rote Kästen, entscheidet der gemeinsame Kasten (box). Steht es in Laufrichtung dahinter, ist es eine eigene Station.
    * Ergebnis: Listen von { o, side } in Laufreihenfolge, y zeigt im Plan nach unten. */
   function groups(obs) {
     const at = {}, out = []; for (const o of obs) if (o.type === 'schild') for (const n of o.nums) at[n] = at[n] || o;
     let g = null; for (const n of Object.keys(at).map(Number).sort((a, b) => a - b)) {
       const a = at[n - 1], b = at[n]; if (!a || a === b || out.some(l => l !== g && l.includes(b))) { g = null; continue; }
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), c = Math.cos(a.rot), s = Math.sin(a.rot), go = (dx * c + dy * s) / d, right = (dy * c - dx * s) / d;
-      const ok = Math.cos(a.rot - b.rot) > .96 && (d < 1 || d < (a.add || b.add ? 3.1 : 2.25) && (right > .6 || go < -.6));
+      const ok = a.box && b.box ? a.box === b.box && d < 6 : Math.cos(a.rot - b.rot) > .96 && (d < 1 || d < (a.add || b.add ? 3.1 : 2.25) && (right > .6 || go < -.6));
       if (!ok) { g = null; continue; } if (g && g.length < 3 && !g.includes(b)) g.push(b); else if (!g && !out.some(l => l.includes(a))) out.push(g = [a, b]); else g = null;
     }
     return out;
@@ -303,7 +303,7 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     const l = g.flatMap((o, of) => o.add ? [{ of }, { of, add: o.add }] : [{ of }]), a = g[0], z = g[g.length - 1], c = Math.cos(a.rot), s = Math.sin(a.rot), dx = z.x - a.x, dy = z.y - a.y, n = l.length, side = n > 3 || Math.abs(dy * c - dx * s) >= Math.abs(dx * c + dy * s);
     return l.map((p, i) => side ? { ...p, along: 0, right: (i - (n - 1) / 2) * .32 } : { ...p, along: ((n - 1) / 2 - i) * .21, right: 0, deep: true });
   }
-  const kit = o => o.type === 'schild' && !o.bare && KIT[o.code] ? KIT[o.code](o.side || -1) : [];
+  const kit = (o, all) => o.type === 'schild' && (all || !o.bare) && KIT[o.code] ? KIT[o.code](o.side || -1) : [];
   const get = o => SIGNS[o.code] || PLUS[o.code] || SIGNS.start;
 
   /* ---------- Schildbild ---------- */
@@ -408,11 +408,16 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     return g;
   }
   // Linie oder Kreis flach auf dem Boden, 6 cm breit
+  function way(o) {
+    const T = THREE, g = new T.Group(), m = lam('#' + new T.Color(o.c).lerp(new T.Color('#fff'), .28).getHexString()), L = o.len, y = .012, bar = (x, z, l, a) => { const q = new T.Mesh(new T.PlaneGeometry(l, .07), m); q.rotation.set(-Math.PI / 2, 0, a); q.position.set(x, y, z); q.userData.top = true; g.add(q); };
+    if (o.dash) { const n = Math.max(1, Math.round(L / .6)); for (let i = 0; i < n; i++) bar(-L / 2 + (i + .5) * L / n, 0, L / n * .55, 0); } else bar(0, 0, L, 0);
+    for (const k of o.tips) { const s = new T.Shape(), x = -L / 2 + L * k; s.moveTo(x, 0); s.lineTo(x - .4, .17); s.lineTo(x - .4, -.17); const q = new T.Mesh(new T.ShapeGeometry(s), m); q.rotation.x = -Math.PI / 2; q.position.y = y + .002; q.userData.top = true; g.add(q); } return g;
+  }
   function chalk(o) {
     const T = THREE, m = new T.Mesh(o.type === 'kreis' ? new T.RingGeometry(.97, 1.03, 64) : new T.PlaneGeometry(o.len || 1.4, .06), lam('#e4002b')), g = new T.Group(); m.rotation.x = -Math.PI / 2; m.position.y = .02; m.userData.top = true; g.add(m); return g;
   }
   function build(o) {
-    if (o.type === 'linie' || o.type === 'kreis') return chalk(o); const T = THREE, g = new T.Group(); if (o.type !== 'schild') { g.add(prop(o.type, 0, 0)); return g; }
+    if (o.type === 'weg') return way(o); if (o.type === 'linie' || o.type === 'kreis') return chalk(o); const T = THREE, g = new T.Group(); if (o.type !== 'schild') { g.add(prop(o.type, 0, 0)); return g; }
     // Schilderhalter: Keil aus weißem Kunststoff, 31 cm breit, vorn eine Leiste, hinten eine Stütze. Es gibt sie 14, 10 und 6 cm hoch.
     // Einzeln steht immer der hohe. Hintereinander: hinten hoch, dann mittel, vorne flach. Jeder liegt vorn auf der Hinterkante des nächsten auf.
     const t = o.group, k = t && t.deep ? t.i : 0, rear = [.14, .1, .06][k], front = t && t.deep && k < t.n - 1 ? [.14, .1, .06][k + 1] : 0, P = .22, lean = Math.asin((rear - front) / P);

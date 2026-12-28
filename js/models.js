@@ -17,7 +17,7 @@
     // Rally Obedience, Bau in rally.js
     schild: { name: 'Schild', L: .24, W: .32, rally: true }, sprung: { name: 'Offene Hürde', L: .6, W: 1.24, rally: true },
     pylone: { name: 'Pylone', L: .25, W: .25, rally: true }, kegel: { name: 'Große Pylone', L: .4, W: .4, rally: true }, schale: { name: 'Futterschale', L: .26, W: .26, rally: true },
-    linie: { name: 'Linie', L: 1.4, W: .07, rally: true, flat: true }, kreis: { name: 'Kreis, 1 m um die Pylone', L: 2, W: 2, rally: true, flat: true },
+    weg: { name: 'Laufweg', L: 1, W: .1, rally: true, flat: true, hide: true }, linie: { name: 'Linie', L: 1.4, W: .07, rally: true, flat: true }, kreis: { name: 'Kreis, 1 m um die Pylone', L: 2, W: 2, rally: true, flat: true },
   };
   const line = o => o.line || (o.type === 'tunnel' ? [0, 1, 2, 3, 4, 5, 6].map(i => [(i / 6 - .5) * (o.len || 5), 0]) : null);
   // Umriss am Boden in lokalen Koordinaten

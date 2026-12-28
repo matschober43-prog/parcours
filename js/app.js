@@ -49,7 +49,7 @@
   }
   function create(o) {
     const w = o.w, h = o.h;
-    open({ sport, ...(sport === 'rally' && { klasse: o.klasse || klasse }), id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
+    open({ sport, ...(o.ways && o.ways.length && { ways: o.ways }), ...(sport === 'rally' && { klasse: o.klasse || klasse }), id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
   }
   $('title').onchange = e => { C.name = e.target.value.trim() || 'Plan'; e.target.value = C.name; save(); };
 
@@ -64,8 +64,8 @@
   $('home').onclick = () => { C = null; go('start'); };
   function render() {
     if (view === 'plan') drawPlan(); if (view === 'field') drawField(); if (view === 'frame') drawFrame();
-    if (view === '3d') end3d = AR.preview(freshCanvas(), placed(), C.place.W, C.place.H);
-    if (view === 'ar') { AR.warm(); apple(); }
+    if (view === '3d') end3d = AR.preview(freshCanvas(), placed().concat(lines()), C.place.W, C.place.H);
+    if (view === 'ar') { AR.warm(); $('wegeL').hidden = !(C.ways && C.ways.length); $('wege').checked = !!arset().wege; apple(); }
   }
   // Apple-AR: Ecke und Höhe werden vorher eingestellt und für den nächsten Plan gemerkt.
   // Die Datei muss fertig sein, bevor getippt wird, sonst öffnet das iPhone sie nicht.
@@ -78,7 +78,7 @@
     drawEck(a);
     $('hOut').textContent = a.h ? `${Math.abs(a.h)} cm ${a.h > 0 ? 'höher' : 'tiefer'}` : 'am Boden'; $('gross').checked = a.gross;
     const b = $('appleStart'), my = ++turn; ready = null; b.disabled = true; b.textContent = 'Wird vorbereitet …'; if (!C.obs.length) { b.textContent = 'Der Plan ist noch leer'; return; }
-    try { await new Promise(r => setTimeout(r, 250)); if (my !== turn) return; const u = await Usdz.make({ items: placed(), W, H, ecke: a.ecke, quer: a.quer, hoch: a.h / 100 }); if (my !== turn) return; ready = u; b.disabled = false; b.textContent = 'In AR ansehen'; }
+    try { await new Promise(r => setTimeout(r, 250)); if (my !== turn) return; const u = await Usdz.make({ items: inAr(), W, H, ecke: a.ecke, quer: a.quer, hoch: a.h / 100 }); if (my !== turn) return; ready = u; b.disabled = false; b.textContent = 'In AR ansehen'; }
     catch (e) { console.error(e); if (my === turn) { b.textContent = 'Geht gerade nicht'; $('own').open = true; } }
   }
   // Bild zum Antippen: Parcours von oben, in jeder Ecke ein Männchen, der Rand mit dem Zaun ist rot
@@ -99,6 +99,7 @@
   }
   $('hoch').onclick = e => { const d = e.target.dataset.h; if (d) setAr({ h: +d ? Math.max(-150, Math.min(150, arset().h + +d)) : 0 }); };
   $('gross').onchange = e => setAr({ gross: e.target.checked });
+  $('wege').onchange = e => setAr({ wege: e.target.checked });
   $('appleStart').onclick = () => { if (ready) Usdz.open(ready, arset().gross); };
   const freshCanvas = () => { const o = $('c3d'), n = o.cloneNode(); o.replaceWith(n); return n; };
 
@@ -162,10 +163,10 @@
   }
   function signs(r, note) {        // gelesener Rally-Plan
     const cv = document.createElement('canvas'); cv.width = r.F.width; cv.height = r.F.height; cv.getContext('2d').putImageData(new ImageData(r.F.data, cv.width, cv.height), 0, 0);
-    create({ w: r.f.w, h: r.f.h, img: cv.toDataURL('image/jpeg', .72), obs: r.obs, name: src.name, ...(r.obs.length && { klasse: r.klasse }) }); src.id = C.id; render();
+    create({ w: r.f.w, h: r.f.h, img: cv.toDataURL('image/jpeg', .72), obs: r.obs, ways: r.ways, name: src.name, ...(r.obs.length && { klasse: r.klasse }) }); src.id = C.id; render();
     const n = r.obs.filter(o => o.nums.length).length, c = r.obs.filter(o => o.check).length, m = r.miss, lack = ['start', 'ziel'].filter(k => !r.obs.some(o => o.code === k)).map(k => k === 'start' ? 'Start' : 'Ziel');
     const num2 = (k, a, b) => { const z = r.obs.filter(o => o.type === k).length; return z ? [`${z} ${z > 1 ? b : a}`] : []; }, gear = [...num2('sprung', 'Hürde', 'Hürden'), ...num2('pylone', 'Pylone', 'Pylonen'), ...num2('kegel', 'große Pylone', 'große Pylonen'), ...num2('schale', 'Napf', 'Näpfe'), ...num2('linie', 'Bodenlinie', 'Bodenlinien'), ...num2('kreis', 'Kreis', 'Kreise')].join(', ');
-    toast((note && !n ? note + ' ' : '') + (n ? `${n} Schilder erkannt, ${Rally.CLASSES[r.klasse].name}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + (gear ? ` Dazu ${gear}.` : '') + (c ? ` ${c} ${c > 1 ? "Schilder" : "Schild"} bitte prüfen (gelb).` : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (r.old ? ` Der Plan nutzt alte Schildnummern: ${r.old.map(([n, a, b]) => `Station ${n} ist jetzt ${b} statt ${a}`).join(', ')}.` : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') : 'Keine Schilder gelesen. Ist die Tabelle mit Station und Schildnummer auf dem Bild? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.'));
+    toast((note && !n ? note + ' ' : '') + (n ? `${n} Schilder erkannt, ${Rally.CLASSES[r.klasse].name}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + (gear ? ` Dazu ${gear}.` : '') + (c ? ` ${c} ${c > 1 ? "Schilder" : "Schild"} bitte prüfen (gelb).` : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (r.old ? ` Der Plan nutzt alte Schildnummern: ${r.old.map(([n, a, b]) => `Station ${n} ist jetzt ${b} statt ${a}`).join(', ')}.` : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') + (r.need && r.need.length ? ` Im Plan nicht gefunden: ${r.need.map(([n, g]) => `${g} für Station ${n}`).join(', ')}.` : '') : 'Keine Schilder gelesen. Ist die Tabelle mit Station und Schildnummer auf dem Bild? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.'));
   }
   function recognize(w, h, note) {
     if (sport === 'rally') { const q = RallyRead.straighten(src.data, quad, w, h); signs(RallyRead.run(q.im, { f: q.f }), note); return; }
@@ -225,6 +226,9 @@
   // Reihenfolge: Start, Stationen, Ziel. Schilder mit gleicher Nummer bilden eine Station.
   const rank = o => o.type !== 'schild' ? 1e4 : /^start/.test(o.code) ? -1 : o.code === 'ziel' ? 9e3 : (o.zu || o.nums)[0] || 9500;      // zu: Zusatzschild ohne eigene Zahl, steht hinter dieser Station
   const stations = l => l.filter(o => o.type === 'schild' && rank(o) < 9500).sort((a, b) => rank(a) - rank(b));
+  // Laufwege des Richters in seinen Farben. Hat der Plan keine, verbindet eine graue Strichellinie die Stationen
+  const route = (W, l) => { if (!W || !W.length) return track(l); const g = el('g', { fill: 'none', 'stroke-width': .11, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    for (const w of W) { const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], a = Math.atan2(dy, dx); g.append(el('path', { d: `M${w.a.join(' ')}L${w.b.join(' ')}`, stroke: w.c, ...(w.dash && { 'stroke-dasharray': '.3 .28' }) })); for (const t of w.tips) { const x = w.a[0] + dx * t, y = w.a[1] + dy * t, h = d => `${x - .45 * Math.cos(a + d)} ${y - .45 * Math.sin(a + d)}`; g.append(el('path', { d: `M${h(.42)}L${x} ${y}L${h(-.42)}Z`, stroke: 'none', fill: w.c })); } } return g; };
   const track = l => el('polyline', { points: stations(l).map(o => [o.x, o.y]).join(' '), fill: 'none', stroke: '#7f8fa3', 'stroke-width': .09, 'stroke-dasharray': '.45 .35' });
   // Abstände nach PO: 3 m zwischen den Stationen, 5 m vom Sprung bis zum nächsten Schild
   function close(l) {
@@ -282,7 +286,7 @@
     const k = Math.max(.45, Math.min(1, vb[2] / 40)), kids = [el('rect', { width: C.w, height: C.h, fill: '#fff' })];
     if (C.img) kids.push(el('image', { href: C.img, width: C.w, height: C.h, preserveAspectRatio: 'none', opacity: .75 }));
     else for (let i = 0; i <= Math.max(C.w, C.h); i += 5) { if (i <= C.w) kids.push(el('path', { d: `M${i} 0V${C.h}`, stroke: '#d3dbe4', 'stroke-width': .05 })); if (i <= C.h) kids.push(el('path', { d: `M0 ${i}H${C.w}`, stroke: '#d3dbe4', 'stroke-width': .05 })); }
-    if (rally()) kids.push(track(C.obs), ...Rally.marks(C.obs).map(o => symbol(o, false, k, C.w)));
+    if (rally()) kids.push(...(C.img && C.ways ? [] : [route(C.ways, C.obs)]), ...Rally.marks(C.obs).map(o => symbol(o, false, k, C.w)));
     const low = C.obs.map((o, i) => [o, i]).sort((a, b) => !TYPES[a[0].type].flat - !TYPES[b[0].type].flat);      // Linien und Kreise zuunterst, damit Geräte antippbar bleiben
     low.forEach(([o, i]) => { const g = symbol(o, i === sel, k, C.w); g.dataset.i = i; kids.push(g); });
     const o = C.obs[sel];
@@ -341,6 +345,7 @@
 
   /* ---------- An den Platz anpassen ---------- */
   // Planmeter -> Platzmeter (y noch nach unten). Nur die Abstände wachsen, die Geräte nicht.
+  const lanes = () => { const { W, H, s, dx, dy, r } = C.place, c = Math.cos(r * deg), n = Math.sin(r * deg), f = p => { const x = (p[0] - C.w / 2) * s, y = (p[1] - C.h / 2) * s; return [W / 2 + dx + x * c - y * n, H / 2 + dy + x * n + y * c]; }; return (C.ways || []).map(w => ({ ...w, a: f(w.a), b: f(w.b) })); };
   function onField() { const { W, H, s, dx, dy, r } = C.place, c = Math.cos(r * deg), n = Math.sin(r * deg); return C.obs.map(o => { const x = (o.x - C.w / 2) * s, y = (o.y - C.h / 2) * s; return { ...o, check: undefined, x: W / 2 + dx + x * c - y * n, y: H / 2 + dy + x * n + y * c, rot: o.rot + r * deg }; }); }
   // für 3D und AR: y zählt von der vorderen Platzkante weg, Winkel gegen den Uhrzeigersinn
   // Mehrschildübungen rücken in echt zusammen. In der Zeichnung bleiben sie auseinander, sonst wären sie nicht lesbar
@@ -360,6 +365,9 @@
   // Bodenlinien nach dem Regelwerk für die Schilder auf dem Platz, und zwar dieselben, die auch der Plan zeigt
   const ground = l => { if (!rally()) return []; const has = new Set(Rally.marks(C.obs).map(m => m.key)); return Rally.marks(l).filter(m => has.has(m.key)); };
   const everything = () => { const l = tight(); return l.concat(ground(l)); };
+  // Laufwege flach am Boden: in 3D immer, in AR nur auf Wunsch
+  const lines = () => lanes().map(w => ({ type: 'weg', nums: [], dash: w.dash, tips: w.tips, c: w.c, len: Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), x: (w.a[0] + w.b[0]) / 2, y: C.place.H - (w.a[1] + w.b[1]) / 2, rot: -Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) }));
+  const inAr = () => placed().concat(arset().wege ? lines() : []);
   const placed = () => everything().map(o => ({ ...o, ...(C.klasse === 'F' && { fci: true }), y: C.place.H - o.y, rot: -o.rot })).sort((a, b) => rally() ? rank(a) - rank(b) : (a.nums[0] || 99) - (b.nums[0] || 99));
   function corners(o) { const c = Math.cos(o.rot), n = Math.sin(o.rot), { L, W } = Models.size(o), l = o.type === 'tunnel' ? Models.line(o).flatMap(p => [[p[0], p[1] - .3], [p[0], p[1] + .3]]) : [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]]; for (const [t, x, y] of Rally.kit(o)) for (const a of [-1, 1]) for (const b of [-1, 1]) l.push([x + a * TYPES[t].L / 2, y + b * TYPES[t].W / 2]); return l.map(([u, v]) => [o.x + u * c - v * n, o.y + u * n + v * c]); }
   // Platz, den der Hund am Zaun braucht: Sprünge m Meter in Laufrichtung davor und dahinter (seitlich dürfen sie nah stehen),
@@ -379,7 +387,7 @@
     const p = C.place, s = $('fieldSvg'), items = onField(); s.setAttribute('viewBox', `-2.5 -1.5 ${p.W + 5} ${p.H + 4.5}`);
     const kids = [el('rect', { width: p.W, height: p.H, fill: '#eef3f9', stroke: '#38d6ff', 'stroke-width': .2 })];
     for (let i = 5; i < Math.max(p.W, p.H); i += 5) { if (i < p.W) kids.push(el('path', { d: `M${i} 0V${p.H}`, stroke: '#c9d4e0', 'stroke-width': .08 })); if (i < p.H) kids.push(el('path', { d: `M0 ${p.H - i}H${p.W}`, stroke: '#c9d4e0', 'stroke-width': .08 })); }
-    if (rally()) kids.push(track(items), ...ground(items).map(o => symbol(o, false, 1, p.W)));
+    if (rally()) kids.push(route(lanes(), items), ...ground(items).map(o => symbol(o, false, 1, p.W)));
     const out = [], tight = []; for (const o of items) { if (TYPES[o.type].flat) { kids.push(symbol(o, false, 1, p.W)); continue; } const off = l => l.some(c => c[0] < 0 || c[1] < 0 || c[0] > p.W || c[1] > p.H), bad = off(corners(o)), near = !bad && p.fence !== false && off(zone(o, 2)); if (bad || near) (bad ? out : tight).push(o.nums.join('/') || (o.type === 'schild' ? Rally.get(o).name : TYPES[o.type].name)); kids.push(symbol({ ...o, check: bad || near }, false, Math.max(.6, Math.min(1, p.W / 45)))); }
     kids.push(Object.assign(el('text', { x: p.W / 2, y: p.H + 2.3, 'font-size': 1.3, 'text-anchor': 'middle', fill: '#a3b1c2' }), { textContent: 'vorn, hier stehst du' })); s.replaceChildren(...kids);
     const m = $('fieldMsg'), gap = rally() ? close(items) : []; m.className = out.length || tight.length || gap.length ? 'warn' : ''; m.textContent = out.length || tight.length || gap.length ? [out.length && `Ragt über den Platz hinaus: ${out.join(', ')}`, tight.length && `Zu nah am Zaun: ${tight.join(', ')} ${rally() ? '(am Schild etwa 1,20 m Platz, am Sprung 2 m)' : '(Sprünge brauchen etwa 2 m Landeplatz, Steg, A-Wand und Wippe 1 m)'}`, gap.length && 'Zu dicht: ' + gap.slice(0, 4).join(', ')].filter(Boolean).join('. ') : `Alles passt auf ${de(p.W)} × ${de(p.H)} m.`;
@@ -407,7 +415,7 @@
   $('test').onclick = () => { create({ w: 5, h: 42, name: 'Genauigkeitstest', obs: [2, 5, 10, 20, 30, 40].map((d, i) => ({ type: 'huerde', nums: [i + 1], x: 2.5, y: 42 - d, rot: -Math.PI / 2 })) }); go('field'); toast('Sechs Hürden, 2, 5, 10, 20, 30 und 40 m von der Linie A–B entfernt. Starte AR, setze A und B, tippe ohne zu schieben auf „Plan hier festlegen“ und miss nach.'); };
   $('arStart').onclick = async () => {
     if (!C.obs.length) { toast(rally() ? 'Der Plan enthält noch keine Schilder.' : 'Der Plan enthält noch keine Geräte.'); return; }
-    $('arStart').disabled = true; try { await AR.start({ items: placed(), W: C.place.W, H: C.place.H }); } catch (e) { console.error(e); document.body.classList.remove('ar'); $('arUi').hidden = true; toast(e.message || 'AR konnte nicht starten.'); } $('arStart').disabled = false;
+    $('arStart').disabled = true; try { await AR.start({ items: inAr(), W: C.place.W, H: C.place.H }); } catch (e) { console.error(e); document.body.classList.remove('ar'); $('arUi').hidden = true; toast(e.message || 'AR konnte nicht starten.'); } $('arStart').disabled = false;
   };
   window.App = { toast, state: () => C, placed };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -15,15 +15,15 @@
     else if (g) { const h = (v > 1 ? v : .6) * 1.25 * k; lab.position.y = .8 + lab.center.y * h + (g.n - 1 - g.i) * (h + .04); lab.renderOrder = v > .6 ? 11 : 10; }
   }
   function world(course, live) {
-    const T = THREE, root = new T.Group(), items = [];
+    const T = THREE, root = new T.Group(), items = [], lanes = [];
     course.forEach(o => {
       const g = new T.Group(); g.position.set(o.x, 0, -o.y); g.rotation.y = o.rot;
       const solid = Models.build(o), foot = Models.footprint(o, '#00e5ff'), lab = o.type === 'schild' ? Rally.label(o) : Models.TYPES[o.type].rally ? new T.Group() : Models.label(o.nums.join('/') || '•');
       lab.position.set(o.type === 'tunnel' ? Models.line(o)[0][0] : Models.TYPES[o.type].long ? -Models.size(o).L / 2 : 0, o.type === 'wand' ? 2.1 : o.type === 'schild' ? .85 : 1.75, o.type === 'tunnel' ? Models.line(o)[0][1] : 0);
       if (o.group) { lab.position.x = o.group.along; lab.position.z = o.group.right; }
-      g.add(solid, foot, lab); root.add(g); items.push({ o, g, solid, foot, lab, done: false });
+      g.add(solid, foot, lab); root.add(g); (o.type === 'weg' ? lanes : items).push({ o, g, solid, foot, lab, done: false });
     });
-    root.visible = !live; return { root, items };
+    root.visible = !live; return { root, items, lanes };
   }
   const lights = scene => { scene.add(new THREE.HemisphereLight(0xffffff, 0x99a088, 1)); const d = new THREE.DirectionalLight(0xffffff, .6); d.position.set(3, 8, 4); scene.add(d); };
 
@@ -107,7 +107,7 @@
 
   /* ---------- Plan mit den Fingern legen ---------- */
   // Abstände zwischen den Geräten dehnen, die Geräte selbst behalten ihre echte Größe
-  function spread() { const { W, H } = S.plan; for (const { o, g } of S.items) g.position.set(W / 2 + (o.x - W / 2) * S.s, 0, -(H / 2 + (o.y - H / 2) * S.s)); }
+  function spread() { const { W, H } = S.plan; for (const { g } of S.lanes) g.scale.x = S.s; for (const { o, g } of S.items.concat(S.lanes)) g.position.set(W / 2 + (o.x - W / 2) * S.s, 0, -(H / 2 + (o.y - H / 2) * S.s)); }
   function ground(x, y) {                                      // Punkt am Boden unter dem Finger
     const c = S.view(), r = $('arPad').getBoundingClientRect(), inv = c.projectionMatrix.clone().invert(), o = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld);
     const d = new THREE.Vector3((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2, .5).applyMatrix4(inv).applyMatrix4(c.matrixWorld).sub(o).normalize(), t = (S.root.position.y - o.y) / d.y;
