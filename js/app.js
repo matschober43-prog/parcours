@@ -328,7 +328,7 @@
     const l = onField(); if (!rally() || C.klasse === 'F') return l;
     for (const g of Rally.groups(C.obs)) {
       const m = g.map(o => l[C.obs.indexOf(o)]), rot = m[0].rot, c = Math.cos(rot), n = Math.sin(rot), x = m.reduce((s, o) => s + o.x, 0) / m.length, y = m.reduce((s, o) => s + o.y, 0) / m.length;
-      Rally.slots(g).forEach((p, i, all) => Object.assign(m[i], { rot, x: x + p.along * c - p.right * n, y: y + p.along * n + p.right * c, group: { i, n: m.length, along: -p.along, right: -p.right } }));
+      Rally.slots(g).forEach((p, i, all) => Object.assign(m[i], { rot, x: x + p.along * c - p.right * n, y: y + p.along * n + p.right * c, group: { i, n: m.length, along: -p.along, right: -p.right, deep: p.deep } }));
     }
     return l;
   }

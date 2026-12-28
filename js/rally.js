@@ -274,7 +274,7 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
   // Plätze in der Gruppe in Metern, bezogen auf ihre Mitte: along = in Laufrichtung, right = nach rechts. Die Schilder berühren sich.
   function slots(g) {
     const a = g[0], z = g[g.length - 1], c = Math.cos(a.rot), s = Math.sin(a.rot), dx = z.x - a.x, dy = z.y - a.y, side = Math.abs(dy * c - dx * s) >= Math.abs(dx * c + dy * s), w = g.map(o => side ? (o.add && ORIG[o.code] && ORIG['Z-' + o.add] ? .66 : .32) : .3), all = w.reduce((p, q) => p + q); let t = 0;
-    return g.map((o, i) => { const p = side ? t + .16 - all / 2 : all / 2 - t - .15; t += w[i]; return side ? { along: 0, right: p } : { along: p, right: 0 }; });
+    return g.map((o, i) => { const p = side ? t + .16 - all / 2 : all / 2 - t - .15; t += w[i]; return side ? { along: 0, right: p } : { along: p, right: 0, deep: true }; });
   }
   const kit = o => o.type === 'schild' && !o.bare && KIT[o.code] ? KIT[o.code](o.side || -1) : [];
   const get = o => SIGNS[o.code] || SIGNS.start;
@@ -379,11 +379,16 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
   }
   function build(o) {
     const T = THREE, g = new T.Group(); if (o.type !== 'schild') { g.add(prop(o.type, 0, 0)); return g; }
-    // Aufsteller: Das Schild lehnt schräg und schaut dem Team entgegen
+    // Aufsteller: Das Schild lehnt schräg und schaut dem Team entgegen. Hintereinander gibt es drei Höhen,
+    // damit man von vorn alle sieht: vorne flach, dann mittel, ganz hinten hoch. Einzelne Schilder stehen normal.
+    const t = o.group, step = t && t.deep ? t.n - 1 - t.i : -1, tilt = step ? TILT : .6, up = [0, .19, .38][step] || 0, hold = .26, mid = step ? .15 + up : .1;
     const board = (img, dz) => {
-    const tex = new T.CanvasTexture(img); tex.anisotropy = 8; const p = new T.Mesh(new T.PlaneGeometry(.297, .21), new T.MeshBasicMaterial({ map: tex })), q = new T.Group(); q.rotation.y = -Math.PI / 2; p.rotation.x = -(Math.PI / 2 - TILT); p.position.set(0, .16, 0); q.add(p);
-    const b = new T.Mesh(new T.BoxGeometry(.32, .26, .012), lam('#2b3440')); b.rotation.x = p.rotation.x; b.position.set(0, .15, -.012); q.add(b); const f = new T.Mesh(new T.BoxGeometry(.3, .26, .012), lam('#2b3440')); f.rotation.x = -p.rotation.x; f.position.set(0, .14, -.13); q.add(f);
-    q.position.z = dz; g.add(q); };
+      const tex = new T.CanvasTexture(img); tex.anisotropy = 8; const q = new T.Group(), a = -(Math.PI / 2 - tilt), put = (m, y, z, r) => { m.position.set(0, y, z); m.rotation.x = r; q.add(m); }, box = (w, h) => new T.Mesh(new T.BoxGeometry(w, h, .012), lam('#2b3440')); q.rotation.y = -Math.PI / 2;
+      put(new T.Mesh(new T.PlaneGeometry(.297, .21), new T.MeshBasicMaterial({ map: tex })), mid + .01, 0, a); put(box(.32, hold), mid, -.012, a);
+      const s = Math.sin(tilt) * hold / 2, c = Math.cos(tilt) * hold / 2, top = mid + s, low = mid - s, back = step ? .13 : .02;   // Stütze hinten bis zum Boden, bei den hohen vorn ein Fuß
+      put(box(.3, Math.hypot(top, back)), top / 2, -.012 - c - back / 2, Math.atan2(back, top)); if (low > .06) put(box(.3, low), low / 2, c - .02, 0);
+      q.position.z = dz; g.add(q);
+    };
     board(face(o), 0); if (o.add && ORIG[o.code] && ORIG['Z-' + o.add]) board(photo(ORIG['Z-' + o.add], 594), .34);     // Zusatzschild rechts daneben
     for (const [t, x, z] of kit(o)) g.add(prop(t, x, z)); return g;
   }

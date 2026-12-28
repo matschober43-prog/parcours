@@ -11,7 +11,7 @@
   function big(lab, o, v) {
     if (o.type !== 'schild') { lab.scale.setScalar(v); return; }
     const img = lab.material.map.image, k = img.height / img.width, g = o.group, w = v * (g ? 1.25 : 1.5); lab.scale.set(w, w * k, 1);
-    if (g) { const h = (v > 1 ? v : .6) * 1.25 * k; lab.position.y = .5 + lab.center.y * h + (g.n - 1 - g.i) * (h + .04); lab.renderOrder = v > .6 ? 11 : 10; }
+    if (g) { const h = (v > 1 ? v : .6) * 1.25 * k; lab.position.y = (g.deep ? .8 : .5) + lab.center.y * h + (g.n - 1 - g.i) * (h + .04); lab.renderOrder = v > .6 ? 11 : 10; }
   }
   function world(course, live) {
     const T = THREE, root = new T.Group(), items = [];
