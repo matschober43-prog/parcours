@@ -56,7 +56,7 @@
     const n = L / 3; e -= m * m / n; return e < n * 150 ? 0 : q / Math.sqrt(e);
   }
   // Die Schildnummern sind einfarbig: auf VDH-Plänen dunkelblau (Pfeile reinblau), auf FCI-Plänen reinblau (Zeichnungen dunkelblau)
-  let BRIGHT = false, PADDED = false;      // Schildnummern in hellem Blau, mit führender Null
+  let BLUR = 0, BRIGHT = false, PADDED = false;      // Schildnummern in hellem Blau, mit führender Null
   function codeInk(im, pure) { const n = im.width * im.height, d = im.data, o = new Float32Array(n); for (let i = 0; i < n; i++) { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], v = b - (r + g) / 2, al = (255 - (r + g) / 2) / 255; if (v < 14) continue; const cb = 255 - (255 - b) / al; o[i] = Math.min(150, pure ? v * .75 : v) * Math.max(0, Math.min(1, pure ? (cb - 160) / 22 : BRIGHT ? 1 : (222 - cb) / 25)); } return o; }
   // Lange gerade Striche (Laufpfeile) aus der Ziffernkarte nehmen, sonst verschmelzen sie mit einer Schildnummer daneben
   function unline(map, W, H) {
@@ -77,14 +77,40 @@
     // große Anhäufung: nur dort suchen, wo um die Mitte herum genug Farbe liegt
     if (c.big && !c.spots) { c.spots = []; const l = []; for (let dy = -sy; dy <= sy; dy += 2.5) for (let dx = -sx; dx <= sx; dx += 2.5) { let s = 0; for (let j = -6; j <= 6; j += 2) for (let i = -6; i <= 6; i += 2) { const u = c.x + dx + i | 0, v = c.y + dy + j | 0; if (u >= 0 && v >= 0 && u < W && v < H) s += map[v * W + u]; } l.push([dx, dy, s]); } const m = Math.max(...l.map(q => q[2])); c.spots = l.filter(q => q[2] > m * .4); }
     const spots = c.big ? c.spots : [[-2.5, -2.5], [0, -2.5], [2.5, -2.5], [-2.5, 0], [0, 0], [2.5, 0], [-2.5, 2.5], [0, 2.5], [2.5, 2.5]];
-    for (const font of FONTS) { const T = word(text, font), half = T.half || (T.half = { A: Float32Array.from(T.P.filter((_, i) => i % 2).flat()) }); for (const h of [8.3, 10.4]) for (let a = 0; a < 24; a++) for (const [dx, dy] of spots) { const v = seek(map, W, H, half, h / 10, a * Math.PI / 12, c.x + dx, c.y + dy); if (v > (c.big ? .25 : .12)) L.push({ v, x: c.x + dx, y: c.y + dy, h, a: a * Math.PI / 12, T }); } }
+    for (const font of FONTS) { const T = BLUR ? soft(text, font, BLUR) : word(text, font), half = T.half || (T.half = { A: Float32Array.from(T.P.filter((_, i) => i % 2).flat()) }); for (const h of [8.3, 10.4]) for (let a = 0; a < 24; a++) for (const [dx, dy] of spots) { const v = seek(map, W, H, half, h / 10, a * Math.PI / 12, c.x + dx, c.y + dy); if (v > (c.big ? .25 : .12)) L.push({ v, x: c.x + dx, y: c.y + dy, h, a: a * Math.PI / 12, T }); } }
     L.sort((p, q) => q.v - p.v); const top = []; for (const l of L) { if (top.some(t => turn(t.a, l.a) < .5 && Math.hypot(t.x - l.x, t.y - l.y) < 9)) continue; top.push(l); if (top.length > 3) break; }
     return top.filter(l => l.v > Math.max(.2, top[0].v * .7)).map(b => { b.v = seek(map, W, H, b.T, b.h / 10, b.a, b.x, b.y); for (const [d, da, dh] of [[1.2, .1, .8], [.5, .04, .3]]) for (let go = 0; go < 3; go++) { let t = b; for (const dx of [-d, 0, d]) for (const dy of [-d, 0, d]) for (const e of [-da, 0, da]) for (const g of [-dh, 0, dh]) { const v = seek(map, W, H, b.T, (b.h + g) / 10, b.a + e, b.x + dx, b.y + dy); if (v > t.v) t = { v, x: b.x + dx, y: b.y + dy, h: b.h + g, a: b.a + e, T: b.T }; } if (t === b) break; b = t; } return b; });
+  }
+  // Tabelle und Feld gemeinsam: an der gefundenen Stelle alle Kandidaten einer Station mit geeichter Schrift vergleichen
+  function judge(G, k2, found, alts, own, g, wh) {
+    const W = G.width, H = G.height, m = new Float32Array(W * H), D = G.data; for (let i = 0; i < m.length; i++) m[i] = Math.max(0, Math.min(150, 200 - D[i * 4]));
+    let sq = 1; const at = (r, t, S, n, d, x = r.x * k2, y = r.y * k2, da = [0]) => { const T = soft(t, S[0], S[2], sq), z = r.h * k2 / 10 * S[1]; let b = { v: 0 }; for (const e of da) for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const v = seek(m, W, H, T, z, r.a + e, x + i * d * z, y + j * d * z); if (v > b.v) b = { v, x: x + i * d * z, y: y + j * d * z, a: r.a + e }; } return b; };
+    const L = Object.entries(found).filter(([n, r]) => alts[n - 1] && alts[n - 1].length > 1 && r.s > .3); if (L.length < 3) return; let S = null, bv = -1;
+    for (const f of FONTS) for (const z of [.86, .93, 1, 1.07]) for (const q of [.5, .9, 1.4]) { const v = med(L.map(([n, r]) => at(r, r.t0, [f, z, q], 1, .8).v)); if (v > bv) { bv = v; S = [f, z, q]; } } 
+    const rate = (n, r) => { const c = alts[n - 1].map(o => { const a = at(r, o.t, S, 3, .8, undefined, undefined, [-.08, 0, .08]), b = at({ ...r, a: a.a || r.a }, o.t, S, 2, .3, a.x, a.y, [-.04, 0, .04]); return { o, ...(b.v > a.v ? b : a.v ? a : r), v: Math.max(a.v, b.v) }; }), top = Math.max(...c.map(q => q.v)), w = Math.max(0, Math.min(1, (top - .45) / .3)) * 1.5; for (const q of c) q.t = w * (q.v - top) - q.o.p / 1.5; c.sort((a, b) => b.t - a.t); const b = c[0]; return { ...r, x: b.x / k2, y: b.y / k2, a: b.a, k: b.o.k, t0: b.o.t, fit: b.v, unsure: b.v < .84 || c.length > 1 && b.t - c[1].t < .03 }; };
+    for (const [n, r] of L) found[n] = rate(n, r);
+    // Passt die Nummer an der Fundstelle nicht richtig, hat sie den Platz eines Nachbarn erwischt: rund um den eigenen Stationskreis noch einmal genau suchen
+    const P = window.Detect.PPM, h = med(L.map(([, r]) => r.h)), low = alts.map((l, i) => i + 1).filter(n => alts[n - 1] && !(found[n] && found[n].fit > .83)), good = Object.entries(found).filter(([n, r]) => r.fit > .83).map(([, r]) => r), O = [];
+    if (low.length > alts.length * .5) { for (const n of low) if (found[n]) found[n].unsure = true; return; }
+    const set = {}, z = h * k2 / 10 * S[1], away = (q, l, d) => l.every(o => Math.hypot(q.x - o.x, q.y - o.y) > h * d);
+    const scan = (n, cx, cy, RR) => { const st = RR > W / 2 ? 5 : 3;      // alle Lagen im Umkreis, beste zehn Stellen genau bewerten
+      const T = [...new Set(alts[n - 1].filter(a => !a.late).map(a => a.t))].map(t => { const q = soft(t, S[0], S[2], sq); return q.half || (q.half = { A: Float32Array.from(q.P.filter((_, i) => i % 2).flat()) }); }), l = [], done = good.concat(Object.values(set)); for (let Y = Math.max(3, cy - RR); Y <= Math.min(H - 4, cy + RR); Y += st) for (let X = Math.max(3, cx - RR); X <= Math.min(W - 4, cx + RR); X += st) {
+        let ink = 0; for (let j = -8; j <= 8; j += 4) for (let i = -8; i <= 8; i += 4) { const u = X + i | 0, v = Y + j | 0; if (u >= 0 && v >= 0 && u < W && v < H && m[v * W + u] > 60) ink++; } if (ink < 5 || !away({ x: X / k2, y: Y / k2 }, done, 1.1)) continue;
+        for (let a = 0; a < 24; a++) for (const t of T) { const v = seek(m, W, H, t, z, a * Math.PI / 12, X, Y); if (v > .3) l.push({ x: X / k2, y: Y / k2, a: a * Math.PI / 12, h, v, s: v, d: v }); } }
+      l.sort((a, b) => b.v - a.v); const top = []; for (const q of l) { if (top.some(t => Math.hypot(t.x - q.x, t.y - q.y) < h * .5 && turn(t.a, q.a) < .4)) continue; top.push(q); if (top.length > 17) break; }
+      return top.map(q => { const r = rate(n, q); r.u = under(g, wh[0], wh[1], r); return r; });
+    }, best = (n, r) => r.fit + .12 * r.u - alts[n - 1].find(a => a.k === r.k).p * .7, take = () => { O.sort((a, b) => b.t - a.t); for (const o of O) if (!set[o.n] && away(o.r, Object.values(set), 1.1)) set[o.n] = o.r; O.length = 0; };
+    for (const n of low) { const o = own[n - 1]; if (o && o.v > .7) for (const r of scan(n, o.x * k2, o.y * k2, 2.4 * P * k2)) if (r.fit > .8) O.push({ n, r, t: best(n, r) - .02 * Math.hypot(r.x - o.x, r.y - o.y) / P }); } take();
+    // Kreis nicht gefunden (etwa halb auf dem Feldrand): auf den noch freien Schildern im ganzen Feld suchen, zuletzt halb verdeckte direkt neben einer Nachbarstation
+    for (const [min, far] of [[.72, 99], [.6, 2.6]]) { for (sq of far < 9 ? [1, .76] : [1]) for (const n of low) if (!set[n]) { const l = [n - 1, n + 1].map(k => set[k] || found[k] && found[k].fit > .83 && found[k]).filter(Boolean), c = far < 9 ? l : [{ x: W / 2 / k2, y: H / 2 / k2 }]; for (const q of c) for (const r of scan(n, q.x * k2, q.y * k2, far < 9 ? far * P * k2 : W)) if (r.fit > min) O.push({ n, r: { ...r, unsure: r.unsure || r.fit < .8 }, t: best(n, r) - Math.min(.15, l.reduce((s, q) => s + Math.max(0, Math.hypot(q.x - r.x, q.y - r.y) / P - 3), 0) / (l.length || 1) * .02) }); } take(); } sq = 1;
+    for (const n of low) if (set[n]) found[n] = { ...set[n], s: set[n].fit, v: set[n].fit, t: set[n].fit, d: set[n].fit }; else if (found[n]) { found[n].unsure = true; if (Object.values(set).some(r => Math.hypot(r.x - found[n].x, r.y - found[n].y) < h)) delete found[n]; }
+    // Zusatzbuchstabe in der Tabelle unklar: das Zusatzschild daneben im Feld lesen
+    for (const [n, r] of Object.entries(found)) { const l = r.k && r.k.add && alts[n - 1] && alts[n - 1].filter(a => a.k.code === r.k.code && a.k.add); if (!l || l.length < 2) continue; let b = null; const RR = 2.6 * P * k2, X = r.x * k2, Y = r.y * k2, z = r.h * k2 / 10 * S[1]; for (const o of l) for (let y = -RR; y <= RR; y += 4) for (let x = -RR; x <= RR; x += 4) { if (Math.hypot(x, y) > RR || Math.hypot(x, y) < h * k2 || m[Math.min(H - 1, Math.max(0, Y + y | 0)) * W + Math.min(W - 1, Math.max(0, X + x | 0))] < 20) continue; for (let e = -1; e <= 1; e++) { const v = seek(m, W, H, soft('Z' + o.k.add, S[0], S[2]), z, r.a + e * .15, X + x, Y + y); const t = v - o.p; if (!b || t > b.t) b = { v, t, k: o.k }; } } if (b && b.v > .62) r.k = b.k; }
   }
   // Zweiter Blick in doppelter Auflösung: jede Ziffer einzeln, damit 408 und 409 oder 121 und 421 nicht verwechselt werden
   function digits(map, W, H, r, text, font) {
     const n = text.length, z = r.h / 10, c = Math.cos(r.a), s = Math.sin(r.a), adv = word(text, font).w / n; let sum = 0, low = 1;
-    for (let i = 0; i < n; i++) { const T = word(text[i], font), u0 = (i - (n - 1) / 2) * adv; let b = -1; for (let du = -2; du <= 2; du += .5) for (let dv = -1; dv <= 1; dv += .5) { const u = (u0 + du) * z, v = dv * z, q = seek(map, W, H, T, z, r.a, r.x + u * c - v * s, r.y + u * s + v * c); if (q > b) b = q; } sum += b; low = Math.min(low, b); }
+    for (let i = 0; i < n; i++) { const T = BLUR ? soft(text[i], font, BLUR) : word(text[i], font), u0 = (i - (n - 1) / 2) * adv; let b = -1; for (let du = -2; du <= 2; du += .5) for (let dv = -1; dv <= 1; dv += .5) { const u = (u0 + du) * z, v = dv * z, q = seek(map, W, H, T, z, r.a, r.x + u * c - v * s, r.y + u * s + v * c); if (q > b) b = q; } sum += b; low = Math.min(low, b); }
     return sum / n * .6 + low * .4;
   }
   // Wo liegt das Schildbild zur Nummer? VDH-Pläne: darunter. FCI-Pläne: darüber. Trennt 01 von einer auf dem Kopf stehenden 10
@@ -109,10 +135,10 @@
     return sc;
   }
   // Jede Nummer der Tabelle bekommt genau eine Fundstelle, jede Fundstelle höchstens eine Nummer
-  function locate(F, G, list, pure, near) {
-    const W = F.width, H = F.height, P = window.Detect.PPM, k2 = G.width / W, raw = codeInk(F, pure), map = unline(raw, W, H), fine = codeInk(G, pure), whole = clusters(raw, W, H), cs = whole.concat(clusters(map, W, H).filter(c => c.ink > 2500 && !whole.some(o => Math.abs(o.x - c.x) < (o.w + c.w) / 2 && Math.abs(o.y - c.y) < (o.h + c.h) / 2)).map(c => ({ ...c, cut: true }))), g = gray(F), T = list, N = T.length, aux = T.map(t => t[0] === 'Z'), U = [...new Set(T)];
+  function locate(F, G, list, pure, near, alts = []) {      // alts: je Station weitere mögliche Nummern mit Abzug
+    const W = F.width, H = F.height, P = window.Detect.PPM, k2 = G.width / W, raw = codeInk(F, pure), map = unline(raw, W, H), fine = codeInk(G, pure), whole = clusters(raw, W, H), cs = whole.concat(clusters(map, W, H).filter(c => c.ink > 2500 && !whole.some(o => Math.abs(o.x - c.x) < (o.w + c.w) / 2 && Math.abs(o.y - c.y) < (o.h + c.h) / 2)).map(c => ({ ...c, cut: true }))), g = gray(F), T = list, N = T.length, aux = T.map(t => t[0] === 'Z'), U = [...new Set(T.concat(...alts.map(l => (l || []).filter(o => !o.late).map(o => o.t))))];
     const spots = []; cs.forEach((c, i) => { for (let k = Math.max(1, Math.round(Math.hypot(c.w, c.h) / 34 + .38)); k > 0; k--) spots.push(i); });
-    const QU = U.map(t => cs.map(c => read(c.cut ? map : raw, W, H, c, t))), h = med(QU.flatMap(r => { const b = r.flat().reduce((p, q) => q.v > p.v ? q : p, { v: -1 }); return b.v > .6 ? [b.h] : []; }).concat(10));
+    const want = (t, c) => T.some((q, i) => { const l = alts[i]; if (!l) return q === t; if (!l.some(o => o.t === t)) return false; const o = near && near.own && near.own[i]; return !o || o.v < .6 || Math.hypot(o.x - c.x, o.y - c.y) < P * 3.4 + Math.hypot(c.w, c.h) / 2; }), QU = U.map(t => cs.map(c => alts.length && !want(t, c) ? [] : read(c.cut ? map : raw, W, H, c, t))), h = med(QU.flatMap(r => { const b = r.flat().reduce((p, q) => q.v > p.v ? q : p, { v: -1 }); return b.v > .6 ? [b.h] : []; }).concat(10));
     if (!near) return { h };      // nur die Schriftgröße war gefragt
     QU.forEach((l, i) => l.forEach(o => o.forEach(r => {
       const at = { x: r.x * k2, y: r.y * k2, h: r.h * k2, a: r.a }; r.d = r.v < .4 ? r.v * .8 : Math.max(...FONTS.map(f => digits(fine, G.width, G.height, at, U[i], f)));
@@ -122,7 +148,7 @@
     if (!pure) QU.forEach((l, i) => { if (U[i].length !== 2 || U[i][0] === 'Z') return; const adv = word(U[i], FONTS[0]).w / 2; l.forEach(o => o.forEach(r => { if (r.v < .3) return; const z = r.h / 10, c = Math.cos(r.a), s = Math.sin(r.a), ink = k => { let q = 0; for (let v = -4; v <= 4; v++) for (let u = -adv * .42; u <= adv * .42; u += .6) { const x = Math.round(r.x + (k * adv + u) * z * c - v * z * s), y = Math.round(r.y + (k * adv + u) * z * s + v * z * c); if (x >= 0 && y >= 0 && x < W && y < H) q += raw[y * W + x]; } return q; }; const own = (ink(-.5) + ink(.5)) / 2; r.more = ink(-1.5) / (own + 1); if (r.more > .3) r.s -= .3; })); });
     // Jede Station sucht ihr eigenes Schild nah an ihrem Nummernkreis, auch wenn dasselbe Schild im Plan zweimal vorkommt
     const lift = (n, s) => n * .6 * (n > 0 ? Math.max(0, Math.min(1, (s - .12) / .28)) : 1);      // Nähe hilft nur, wo auch etwas Passendes steht
-    const R = T.map((t, i) => QU[U.indexOf(t)].map(o => o.map(r => ({ ...r, t: r.s + (aux[i] ? 0 : lift(near(i + 1, mid(r, pure)), r.s)) })).reduce((p, q) => q.t > p.t ? q : p, { s: 0, t: 0, v: 0, x: 0, y: 0, h, a: 0 })));
+    const R = T.map((t, i) => cs.map((_, j) => (alts[i] ? alts[i].filter(o => !o.late) : [{ t, p: 0 }]).flatMap(a => QU[U.indexOf(a.t)][j].map(r => ({ ...r, k: a.k, t0: a.t, t: r.s - a.p + (aux[i] ? 0 : lift(near(i + 1, mid(r, pure)), r.s)) }))).reduce((p, q) => q.t > p.t ? q : p, { s: 0, t: 0, v: 0, x: 0, y: 0, h, a: 0 })));
     // Jede Nummer der Tabelle bekommt höchstens eine Fundstelle und umgekehrt
     const none = i => aux[i] ? .42 : .9, cols = Math.max(N, spots.length) + N, M = T.map((_, i) => Array.from({ length: cols }, (_, j) => j >= spots.length ? none(i) : 1 - R[i][spots[j]].t)); while (M.length < cols) M.push(new Array(cols).fill(0));
     const as = window.Detect.hungarian(M).slice(0, N).map(j => j < spots.length ? j : -1);
@@ -132,7 +158,7 @@
     const seq = T.map((t, i) => i).filter(i => !aux[i]), way = () => { let e = 0, l = null; for (const i of seq) { if (as[i] < 0) { l = null; continue; } const c = R[i][spots[as[i]]]; if (l) e += Math.min(.3, Math.max(0, Math.hypot(c.x - l.x, c.y - l.y) / P - 6) * .012); l = c; } return e; };
     const cost = () => as.reduce((t, j, i) => t + (j < 0 ? none(i) + .3 : 1 - R[i][spots[j]].t), 0) + way() + turned(); let cur = cost();
     for (let go = 0, on = true; on && go < 12; go++) { on = false; for (let i = 0; i < N; i++) for (let j = -1; j < spots.length; j++) { const old = as[i]; if (j === old) continue; const k = j < 0 ? -1 : as.indexOf(j), free = k < 0 ? [null] : [old, -1, ...spots.map((_, q) => q).filter(q => !as.includes(q))]; for (const q of free) { const o = as[i]; as[i] = j; if (k >= 0) as[k] = q; const e = cost(); if (e < cur - 1e-6) { cur = e; on = true; break; } as[i] = o; if (k >= 0) as[k] = j; } } }
-    const out = {}; T.forEach((t, i) => { const r = as[i] >= 0 ? R[i][spots[as[i]]] : null; if (r && r.t > (aux[i] ? .5 : .2)) out[aux[i] ? t + i : i + 1] = r; });
+    const out = {}; T.forEach((t, i) => { const r = as[i] >= 0 ? R[i][spots[as[i]]] : null; if (r && r.t > (aux[i] ? .5 : .2)) out[aux[i] ? t + i : i + 1] = r; }); if (alts.length) judge(G, k2, out, alts, near.own || [], g, [W, H]);
     return { found: out, h };
   }
   /* Foto: Schildnummern über den Rotkanal suchen. Gelbe und rote Schildbilder sind darin hell, nur die dunklen Ziffern bleiben.
@@ -227,6 +253,57 @@
       if (!top) continue; const l = []; for (let q = [top.i, top.n]; q; q = best[q[0]][q[1]].from) l.push([q[1], c[q[0]]]); if (l.length > 1 || top.t > .45) runs.push({ t: top.t, l });
     }
     for (const { l } of runs.sort((p, q) => q.t - p.t)) for (const [n, r] of l) { const k = code(r.b), s = r.s[n]; if (!out[n] || s + k.cs > out[n].s + out[n].cs + .25) out[n] = { n, s, c: k.c, cs: k.cs, d: k.d, h: r.h, x: r.x, y: r.y }; }
+    if (f.y1 < 9) return out; const n = Object.keys(out).length, o = n > 14 ? {} : ordered(cells, code, im, f); return Object.keys(o).length > Math.max(5, n * 1.4) ? o : out;
+  }
+  // dasselbe Punktmuster weichgezeichnet, so wie kleine Schrift auf einem Scan aussieht
+  const SOFT = new Map();
+  function soft(t, font, q, sq = 1) {      // sq: in der Breite gestaucht
+    const k = t + font + q + sq; if (SOFT.has(k)) return SOFT.get(k); const T = word(t, font), W = Math.round(T.P.length / 15), a = T.P.map(p => p[2]), lo = Math.min(...a), R = Math.ceil(q * 2.5), K = Array.from({ length: 2 * R + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / 2 / q / q)), ks = K.reduce((x, y) => x + y, 0), go = (b, dx, dy) => b.map((_, i) => { const x = i % W, y = i / W | 0; let v = 0; K.forEach((w, j) => { const u = x + dx * (j - R), z = y + dy * (j - R); if (u >= 0 && z >= 0 && u < W && z < 15) v += w * b[z * W + u]; }); return v / ks; });
+    let b = go(go(a.map(v => v - lo), 1, 0), 0, 1); const m = b.reduce((x, y) => x + y, 0) / b.length; b = b.map(v => v - m); const e = Math.sqrt(b.reduce((x, y) => x + y * y, 0)), P = T.P.map((p, i) => [p[0] * sq, p[1], b[i] / e]), r = { P, w: T.w, A: Float32Array.from(P.flat()) }; SOFT.set(k, r); return r;
+  }
+  // Schildnummer an bekannter Stelle: gegen gedruckte Nummern vergleichen, auch wenn die Ziffern unscharf zerfallen. Liefert die besten Kandidaten
+  const THIN = ['$px Calibri,Carlito,Verdana,sans-serif', '$px Arial,Helvetica,sans-serif'];
+  function near1(im, f, x, y, h, t, S, n, d) { const cy = Math.max(0, Math.round(f.y1 - 2)) + y; let v = { v: 0 }; for (const [font, z, q] of S) { const T = soft(t, font, q); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const e = seek(f.ink, im.width, im.height, T, h / 10 * z, 0, x + i * d * h, cy + j * d * h); if (e > v.v) v = { v: e, x: x + i * d * h, y: y + j * d * h }; } } return v; }
+  // S: Schrift, Größe und Unschärfe, wie sie zu dieser Tabelle passen
+  function match(im, f, x, y, h, S, exact) {
+    let l = []; for (const [t, E] of codeList()) if (t[0] !== '4' || t.length < 3) for (const e of E) l.push({ c: t + e, ...near1(im, f, x, y, h, t + e, [S], 2, .12) });
+    l = l.sort((a, b) => b.v - a.v).slice(0, exact ? 16 : 1); if (exact) for (const o of l) o.v = Math.max(near1(im, f, o.x, o.y, h, o.c, [S, [S[0], S[1] * 1.04, S[2]], [S[0], S[1] * .96, S[2]]], 3, .03).v, o.v); return l.sort((a, b) => b.v - a.v);
+  }
+  // Schrift der Tabelle bestimmen: erst grob mit den ersten Zeilen, dann an deren besten Nummern fein
+  function tune(im, f, rows, h) {
+    let S = null, bv = 0, L = null; for (const z of [.6, .7, .8, .9, 1]) { const l = rows.map(r => match(im, f, r.x, r.y, h, [THIN[1], z, 1])[0]), v = l.reduce((s, o) => s + o.v, 0); if (v > bv) { bv = v; S = [THIN[1], z, 1]; L = l; } }
+    const z0 = S[1], top = L.map((o, i) => ({ ...o, i })); bv = 0; for (const font of THIN.concat(FONTS)) for (const q of [.5, .8, 1.1, 1.5, 2]) for (const e of [.88, .94, 1, 1.06, 1.12]) { const v = top.reduce((s, o) => s + near1(im, f, o.x, o.y, h, o.c, [[font, z0 * e, q]], 2, .05).v, 0); if (v > bv) { bv = v; S = [font, z0 * e, q]; } } return S;
+  }
+  // Blau gedruckte Nummernspalten: schmaler blauer Streifen, rechts daneben mit Abstand die Übung, ebenfalls blau
+  function blueCols(im, f) {
+    const W = im.width, Y = Math.max(0, Math.round(f.y1 - 2)), k = (f.x1 - f.x0) / f.w, y0 = Math.round(k * .3), n = Math.min(im.height - Y, Math.round(k * f.h * .4)), D = im.data, blue = (x, y) => { const q = ((y + Y) * W + x) * 4; return D[q + 2] - (D[q] + D[q + 1]) / 2 > 22 && D[q + 2] - D[q] > 34; }, h0 = k * .2, runs = (N, on) => { const o = []; for (let i = 0, s = -1; i <= N; i++) { const v = i < N && on(i); if (v && s < 0) s = i; if (!v && s >= 0) { o.push([s, i]); s = -1; } } return o; };
+    const C = new Uint16Array(W); for (let x = 0; x < W; x++) for (let y = y0; y < n; y++) if (blue(x, y)) C[x]++; const X = runs(W, x => C[x] > 1).reduce((o, r) => { const l = o[o.length - 1]; if (l && r[0] - l[1] < h0 * .7) l[1] = r[1]; else o.push([...r]); return o; }, []), good = [];
+    X.forEach(([a, b], i) => { const nx = X[i + 1]; if (!nx || b - a < h0 * .5 || b - a > h0 * 4.6 || nx[0] - b > h0 * 6 || nx[1] - nx[0] < h0 * 5) return; const need = Math.max(1, h0 * .15), r = runs(n - y0, y => { let c = 0; for (let x = a; x < b; x++) if (blue(x, y + y0)) c++; return c >= need; }).filter(q => q[1] - q[0] > h0 * .6 && q[1] - q[0] < h0 * 1.9); if (r.length < 3) return; good.push({ r: r.map(q => ({ y: (q[0] + q[1]) / 2 + y0 })), h: med(r.map(q => q[1] - q[0])), x: b, m: (a + b) / 2, s: r.length }); });
+    return good;
+  }
+  // Stationsnummern verblasst oder zu klein: Die Schildnummern stehen trotzdem in sauberen Spalten, gezählt wird Spalte für Spalte von oben nach unten
+  function ordered(cells, code, im, f) {
+    const mid = c => (c.x0 + c.x1) / 2, out = {}, text = (x, y, h) => cells.some(q => Math.abs(q.y - y) < h * .5 && q.x0 > x + h * .9 && q.x0 - x < h * 5.5), best = l => l.reduce((a, b) => code(b).cs + b.n * .05 > code(a).cs + a.n * .05 ? b : a); let S = blueCols(im, f);
+    if (!S.length) {
+      const cols = [], good = []; for (const c of cells.filter(c => c.w.length <= 4 && code(c).cs > .2).sort((a, b) => code(b).cs + b.n * .05 - code(a).cs - a.n * .05)) { const k = cols.find(k => Math.abs(med(k.map(mid)) - mid(c)) < c.h * .7); if (k) k.push(c); else cols.push([c]); }
+      for (const k of cols) {
+        const h = med(k.filter(c => code(c).cs > .4).map(c => c.h).concat(k[0].h)), rows = []; for (const c of k.filter(c => c.h > h * .6 && c.h < h * 1.35).sort((a, b) => a.y - b.y)) { const r = rows[rows.length - 1]; if (r && c.y - r[0].y < h * .8) r.push(c); else rows.push([c]); }
+        const r = rows.map(best); if (r.length > 2 && r.filter(c => text(c.x1, c.y, h)).length > r.length * .5 && r.filter(c => code(c).cs > .45).length > r.length * .4) good.push({ r: r.map(c => ({ y: c.y - c.h / 2 })), h, x: med(r.map(c => c.x1)), m: med(r.map(mid)), s: r.reduce((s, c) => s + code(c).cs, 0) });
+      }
+      S = good.sort((a, b) => a.x - b.x).filter(g => !good.some(q => q !== g && Math.abs(q.x - g.x) < g.h * 7 && q.s > g.s));
+    }
+    if (!S.length) return out;
+    // Die Zeilen liegen in allen Spalten auf gleicher Höhe
+    const h = med(S.map(g => g.h)), gaps = S.flatMap(g => g.r.slice(1).map((c, i) => c.y - g.r[i].y)).filter(v => v > h * 1.1).sort((a, b) => a - b); if (!gaps.length) return out; const p0 = gaps[Math.floor(gaps.length * .3)], y0 = Math.min(...S.flatMap(g => g.r.map(c => c.y))), all = S.flatMap(g => g.r.map(c => [Math.round((c.y - y0) / p0), c.y])), top = Math.max(...all.map(a => a[0])); if (!top || top > 29) return out;
+    const p = all.filter(a => a[0]).reduce((s, a) => s + a[1] - y0, 0) / all.reduce((s, a) => s + a[0], 0); let n = 0; if (S.length * (top + 1) > 45) return out;
+    const S1 = tune(im, f, S.flatMap(g => g.r.slice(1, 5).map(c => ({ x: g.m, y: c.y }))).slice(0, 9), h), all1 = []; 
+    for (const g of S) { const last = g === S[S.length - 1] ? Math.max(...g.r.map(c => Math.round((c.y - y0) / p))) : top; for (let i = 0; i <= last; i++) {
+      if (++n > 30) return {}; const row = g.r.find(c => Math.abs(c.y - y0 - i * p) < p * .4), y = row ? row.y : y0 + i * p, l = match(im, f, g.m, y, h, S1, true); if (l[0].v < .62) continue;
+      all1.push({ n, l, x: g.m, y });
+    } }
+    // Klasse-3-Schilder nur, wenn sie sich klar abheben: kleine 2 und 3 sehen sich ähnlich
+    const best3 = (l, no) => l.find(o => !no || o.c[0] !== '3' || o.c.length < 3), three = all1.filter(r => best3(r.l).c.length > 2 && best3(r.l).c[0] === '3'), no3 = three.length && three.every(r => best3(r.l, 1)) && three.reduce((s, r) => s + r.l[0].v - best3(r.l, 1).v, 0) / three.length < .02;
+    for (const r of all1) { const l = r.l.filter(o => !no3 || o.c[0] !== '3' || o.c.length < 3); if (l.length) out[r.n] = { n: r.n, s: 1, c: l[0].c, cs: .6, d: l[1] ? l[0].v - l[1].v : 1, h, x: r.x, y: r.y, rows: true, alt: l.filter((o, i) => l[0].v - o.v < (i < 4 ? .12 : .06)).slice(0, 7).map(o => ({ c: o.c, p: (l[0].v - o.v) * 1.5 })) }; }
     return out;
   }
   function tableAt(im, f, cut) {
@@ -243,13 +320,13 @@
     return out;
   }
   // Schrift gegen ihren eigenen Untergrund messen: gelb oder blau hinterlegte Zeilen zählen dann wie weiße
-  function ink(im, B) {
-    const W = im.width, H = im.height, g = gray(im), nx = Math.ceil(W / B), ny = Math.ceil(H / B), b = new Float32Array(nx * ny), o = new Uint8Array(W * H); for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const h = new Uint16Array(256); let n = 0; for (let j = Math.max(0, y * B - (B >> 1)); j < Math.min(H, (y + 1.5) * B); j += 2) for (let i = Math.max(0, x * B - (B >> 1)); i < Math.min(W, (x + 1.5) * B); i += 2) { h[g[j * W + i]]++; n++; } n *= .3; let t = 255; while (t > 0 && (n -= h[t]) > 0) t--; b[y * nx + x] = Math.max(40, t); }
+  function ink(im, B, blue) {      // blue: hellblaue Schrift, die ist nur im Rotauszug kräftig
+    const W = im.width, H = im.height, g = gray(im); if (blue) for (let i = 0; i < g.length; i++) g[i] = Math.min(g[i], im.data[i * 4]); const nx = Math.ceil(W / B), ny = Math.ceil(H / B), b = new Float32Array(nx * ny), o = new Uint8Array(W * H); for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const h = new Uint16Array(256); let n = 0; for (let j = Math.max(0, y * B - (B >> 1)); j < Math.min(H, (y + 1.5) * B); j += 2) for (let i = Math.max(0, x * B - (B >> 1)); i < Math.min(W, (x + 1.5) * B); i += 2) { h[g[j * W + i]]++; n++; } n *= .3; let t = 255; while (t > 0 && (n -= h[t]) > 0) t--; b[y * nx + x] = Math.max(40, t); }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = Math.max(0, Math.min(nx - 1.001, x / B - .5)), v = Math.max(0, Math.min(ny - 1.001, y / B - .5)), i = u | 0, j = v | 0, p = u - i, q = v - j, i2 = Math.min(nx - 1, i + 1), j2 = Math.min(ny - 1, j + 1), w = (b[j * nx + i] * (1 - p) + b[j * nx + i2] * p) * (1 - q) + (b[j2 * nx + i] * (1 - p) + b[j2 * nx + i2] * p) * q; o[y * W + x] = Math.max(0, Math.min(200, (w * .94 - g[y * W + x]) / w * 235)); } return o;
   }
   // Tabelle rechts neben dem Feld: Ausschnitt wie eine Tabelle darunter lesen
   function beside(im, f) { const X = Math.round(f.x1 + 3), w = im.width - X; if (w < 60) return {}; const d = new Uint8ClampedArray(w * im.height * 4); for (let y = 0; y < im.height; y++) d.set(im.data.subarray((y * im.width + X) * 4, (y * im.width + im.width) * 4), y * w * 4); const c = { data: d, width: w, height: im.height }, k = (f.x1 - f.x0) / f.w; return tableImage(c, { y1: 2, big: k * .8, ink: ink(c, Math.round(k * .7)) }); }
-  const both = (im, f) => { const k = (f.x1 - f.x0) / f.w, a = tableImage(im, { ...f, big: k * .8, ink: ink(im, Math.round(k * .7)) }), b = beside(im, f); return Object.keys(b).length > Object.keys(a).length ? b : a; };
+  const both = (im, f) => { const k = (f.x1 - f.x0) / f.w, a0 = tableImage(im, { ...f, big: k * .8, ink: ink(im, Math.round(k * .7)) }), sum = t => Object.values(t).reduce((s, c) => s + c.cs, 0), a1 = Object.keys(a0).length < 5 || Object.values(a0)[0].rows ? tableImage(im, { ...f, big: k * .8, ink: ink(im, Math.round(k * .7), true) }) : {}, a = Object.keys(a1).length > 4 && sum(a1) >= sum(a0) ? a1 : a0, b = beside(im, f); return Object.keys(b).length > Object.keys(a).length ? b : a; };
   // Foto: Feldrahmen suchen oder vier Ecken nehmen, glattziehen und die richtige Seite nach oben drehen
   function photo(im, q, size) {
     const l = Photo.light(im); let a = null, z = null, top = -1;
@@ -296,13 +373,13 @@
       for (const h of hits) { const c = (h.p + h.q) / 2; if (out.some(o => Math.abs((vert ? o.x : o.y) * U - h.a) < .3 * U && Math.abs((vert ? o.y : o.x) * U - c) < .4 * U)) continue; const same = hits.filter(k => Math.abs(k.a - h.a) < 6 && Math.abs((k.p + k.q) / 2 - c) < 8), m = med(same.map(k => k.a)); out.push({ type: 'sprung', x: (vert ? m : c) / U, y: (vert ? c : m) / U, rot: vert ? 0 : Math.PI / 2 }); } }
     return out;
   }
-  function things(G, signs, photo) {
+  function things(G, signs, photo, scan) {
     const W = G.width, H = G.height, D = G.data, U = 2 * window.Detect.PPM, out = [], dark = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return false; const i = (y * W + x) * 4; return Math.max(D[i], D[i + 1], D[i + 2]) < 115; };
-    const kind = (r, g, b) => (photo ? r > 105 && r - g > 70 && r - b > 60 && g < 110 : r > 165 && g < 95 && b < 95) ? 1 : r > 170 && g > 140 && b < 120 && r - b > 90 ? 2 : g > 90 && g - r > 55 && g - b > 35 ? 3 : 0;
+    const kind = (r, g, b) => (photo ? r > 105 && r - g > 70 && r - b > 60 && g < 110 : scan ? r > 165 && g < 128 && b < 128 && r - Math.max(g, b) > 95 : r > 165 && g < 95 && b < 95) ? 1 : r > 170 && g > 140 && b < 120 && r - b > 90 ? 2 : g > 90 && g - r > 55 && g - b > 35 ? 3 : 0;
     const parts = (m, reach) => { const L = [], st = new Int32Array(W * H); for (let k = 0; k < m.length; k++) { const c = m[k]; if (!c) continue; let n = 0; const p = []; st[n++] = k; m[k] = 0; while (n) { const q = st[--n], x = q % W, y = q / W | 0; p.push(q); for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) { const u = x + i, v = y + j; if (u < 0 || v < 0 || u >= W || v >= H) continue; const z = v * W + u; if (m[z] === c) { m[z] = 0; st[n++] = z; } } } if (p.length > 40) L.push({ c, p }); } return L; };
     const box = p => { let x0 = W, x1 = 0, y0 = H, y1 = 0; for (const q of p) { const x = q % W, y = q / W | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0 + 1, h: y1 - y0 + 1 }; };
     const shade = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return false; const i = (y * W + x) * 4; return Math.max(D[i], D[i + 1], D[i + 2]) < 185; }, kd = (x, y) => { const i = (Math.round(y) * W + Math.round(x)) * 4; return kind(D[i], D[i + 1], D[i + 2]); };
-    const plain = p => { const a = [0, 1, 2].map(k => med(p.map(q => D[q * 4 + k]))); return p.filter(q => Math.abs(D[q * 4] - a[0]) + Math.abs(D[q * 4 + 1] - a[1]) + Math.abs(D[q * 4 + 2] - a[2]) < 40).length > p.length * .72; };   // Punkte sind einfarbig, Schildbilder schattiert
+    const plain = p => { const a = [0, 1, 2].map(k => med(p.map(q => D[q * 4 + k]))); return p.filter(q => Math.abs(D[q * 4] - a[0]) + Math.abs(D[q * 4 + 1] - a[1]) + Math.abs(D[q * 4 + 2] - a[2]) < (scan ? 80 : 40)).length > p.length * .72; };   // Punkte sind einfarbig, Schildbilder schattiert
     const m = new Uint8Array(W * H), red = new Uint8Array(W * H); for (let i = 0; i < m.length; i++) { const a = D[i * 4], b = D[i * 4 + 1], c = D[i * 4 + 2]; m[i] = kind(a, b, c); red[i] = a > 110 && a - b > 45 && a - c > 45 && Math.abs(b - c) < 60 ? 1 : 0; }
     
     // Klebt an einem Punkt ein dünner Strich oder ein Rahmen, den Punkt davon lösen: was dünner als 7 Bildpunkte ist, fällt weg
@@ -312,16 +389,16 @@
     if (!photo) { const h = all.filter(a => a.c < 3 && a.p.length < .3 * U * U && a.p.length > 60).map(a => ({ a, b: box(a.p) })).filter(({ b }) => Math.max(b.w, b.h) < .62 * U && Math.max(b.w, b.h) > .22 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) > 1.25); for (let i = 0; i < h.length; i++) for (let j = i + 1; j < h.length; j++) { if (h[i].a.c !== h[j].a.c) continue; const p = h[i].a.p.concat(h[j].a.p), b = box(p), k = b.w * b.h; if (Math.abs(b.w / b.h - 1) < .2 && Math.max(b.w, b.h) < .62 * U && Math.hypot(h[i].b.x - h[j].b.x, h[i].b.y - h[j].b.y) > .35 * b.w && p.length > k * .66) { all.push({ c: h[i].a.c, p, two: true }); } } }
     const core = (p, b) => plain(p.filter(q => Math.hypot((q % W - b.x) / b.w, ((q / W | 0) - b.y) / b.h) < .36));      // der Rand kleiner Punkte ist verwaschen
     // freistehende, einfarbige, volle Kreisscheibe
-    const disc = (p, b) => { if (Math.max(b.w, b.h) / Math.min(b.w, b.h) > 1.2 || Math.abs(p.length / (b.w * b.h) - .765) > .09 || !core(p, b)) return false; let k = 0; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, x = Math.round(b.x + Math.cos(a) * (b.w / 2 + .11 * U)), y = Math.round(b.y + Math.sin(a) * (b.h / 2 + .11 * U)); if (x < 0 || y < 0 || x >= W || y >= H) continue; const z = (y * W + x) * 4; if (Math.min(D[z], D[z + 1], D[z + 2]) > 195) k++; } if (k < 16) return false; const own = med(p.map(q => D[q * 4])); k = 0; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; for (let e = -3; e <= 4; e++) { const x = Math.round(b.x + Math.cos(a) * (b.w / 2 + e)), y = Math.round(b.y + Math.sin(a) * (b.h / 2 + e)); if (x < 0 || y < 0 || x >= W || y >= H) continue; if (D[(y * W + x) * 4] < own - 30) { k++; break; } } } return k > 15; };      // echte Punkte haben einen dunkleren Rand, die in den Schildbildern nicht
-    const red1 = []; for (const { c, p, two } of all) {
+    const disc = (p, b) => { if (Math.max(b.w, b.h) / Math.min(b.w, b.h) > (scan ? 1.6 : 1.2) || Math.abs(p.length / (b.w * b.h) - .765) > .09 || !core(p, b)) return false; let k = 0; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, x = Math.round(b.x + Math.cos(a) * (b.w / 2 + .11 * U)), y = Math.round(b.y + Math.sin(a) * (b.h / 2 + .11 * U)); if (x < 0 || y < 0 || x >= W || y >= H) continue; const z = (y * W + x) * 4; if (Math.min(D[z], D[z + 1], D[z + 2]) > 195) k++; } if (k < 16) return false; if (scan) return true; const own = med(p.map(q => D[q * 4])); k = 0; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; for (let e = -3; e <= 4; e++) { const x = Math.round(b.x + Math.cos(a) * (b.w / 2 + e)), y = Math.round(b.y + Math.sin(a) * (b.h / 2 + e)); if (x < 0 || y < 0 || x >= W || y >= H) continue; if (D[(y * W + x) * 4] < own - 30) { k++; break; } } } return k > 15; };      // echte Punkte haben einen dunkleren Rand, die in den Schildbildern nicht
+    const sp = l => { const s = l.slice().sort((x, y) => x - y); return s[Math.floor(s.length * .95)] - s[Math.floor(s.length * .3)]; }; const red1 = []; for (const { c, p, two } of all) {
       const b = box(p), n = p.length;
       // Kreis um die große Pylone: dünner roter Ring
       if (c === 1 && Math.min(b.w, b.h) > 1.3 * U && Math.max(b.w, b.h) < 2.9 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.35 && p.filter(q => Math.abs(Math.hypot((q % W - b.x) / b.w * 2, ((q / W | 0) - b.y) / b.h * 2) - 1) < .14).length > n * .8) { out.push({ type: 'kreis', x: b.x / U, y: b.y / U, rot: 0 }); continue; }
-      if (c < 3 && Math.min(b.w, b.h) > .22 * U && Math.max(b.w, b.h) < .62 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.9 && n / (b.w * b.h) > .62 && (c === 1 && !photo || plain(p) || !photo && disc(p, b) && !signs.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < 1.3)) && !(photo && (n / (b.w * b.h) < .7 || photo.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < .85)))) {
+      if (c < 3 && Math.min(b.w, b.h) > .22 * U && Math.max(b.w, b.h) < .62 * U && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.9 && n / (b.w * b.h) > .62 && (c === 1 && !photo || plain(p) || !photo && disc(p, b) && !signs.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < (scan ? .5 : 1.3))) && !(photo && (n / (b.w * b.h) < .7 || photo.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < .85)))) {
         // Steht „Halt“ im roten Kreis, gehört er zum Schild. Eine Pylone ist innen einfarbig
-        if (c === 1 && !two) { let a = 0, q = 0, lo = 255, hi = 0; for (let j = -b.h * .36; j <= b.h * .36; j++) for (let i = -b.w * .4; i <= b.w * .4; i++) { if (Math.hypot(i / b.w, j / b.h) > .38) continue; const z = (Math.round(b.y + j) * W + Math.round(b.x + i)) * 4; a++; if (D[z] > 150 && D[z + 1] > 85 && D[z + 2] > 85) q++; } if (q > a * .04) continue; }
+        if (c === 1 && !two) { let a = 0, q = 0; const inn = [], mid0 = []; for (let j = -b.h * .36; j <= b.h * .36; j++) for (let i = -b.w * .4; i <= b.w * .4; i++) { if (Math.hypot(i / b.w, j / b.h) > .38) continue; const z = (Math.round(b.y + j) * W + Math.round(b.x + i)) * 4; a++; if (D[z] > 150 && D[z + 1] > (scan ? 140 : 85) && D[z + 2] > (scan ? 140 : 85)) q++; if (scan) { const e = Math.hypot(i / b.w, j / b.h) < .22 ? inn : mid0; e.push(D[z + 1] + D[z + 2]); } } if (q > a * .04 || scan && sp(inn) + sp(mid0) > 85) continue; }
         let rim = 0; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; const u = Math.cos(a), v = Math.sin(a); let e = 2, d = false; while (e < .5 * U && kd(b.x + u * e, b.y + v * e) === c) e += .7; for (let t = 0; t < 4 && !d; t += .7) d = shade(b.x + u * (e + t), b.y + v * (e + t)); if (d) rim++; }
-        if (rim > (Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.3 ? 13 : 11) || !photo && disc(p, b) && !signs.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < (rim > 8 ? .95 : 1.5))) { out.push({ type: c === 1 ? 'pylone' : 'schale', x: b.x / U, y: b.y / U, rot: 0 }); continue; }
+        if (rim > (Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.3 ? 13 : 11) || !photo && disc(p, b) && !signs.some(o => Math.hypot(o.x - b.x / U, o.y - b.y / U) < (scan ? .5 : rim > 8 ? .95 : 1.5))) { out.push({ type: c === 1 ? 'pylone' : 'schale', x: b.x / U, y: b.y / U, rot: 0, ...(scan && { size: Math.sqrt(b.w * b.h) / U, ink: [0, 1, 2].map(k => med(p.map(q => D[q * 4 + k]))) }) }); continue; }
       }
       // Klebt eine Linie außen an einem roten Rahmen, zählt nur, was über den Rahmen hinausragt
       if (!photo && c === 1 && Math.min(b.w, b.h) > .6 * U && n > 4 * U) {
@@ -354,9 +431,9 @@
   /* Laufwege, wie der Richter sie gezeichnet hat: gerade bunte Striche, durchgezogen oder gestrichelt, mit Pfeilspitzen.
    * Je Farbe die längste Gerade suchen (Hough), abziehen, weiter. Übrig bleiben die kurzen Pfeile, die findet ihre Form.
    * Nicht gemeint sind rote Kästen um Mehrschildübungen, Hürden und die dicken Pfeile in den Schildbildern */
-  function ways(F, obs, fci) {
+  function ways(F, obs, fci, scan) {
     const W = F.width, H = F.height, D = F.data, P = window.Detect.PPM, all = [], K = new Uint8Array(W * H), A = 180, S = Array.from({ length: A }, (_, a) => [Math.cos(a * Math.PI / A), Math.sin(a * Math.PI / A)]), R = Math.ceil(Math.hypot(W, H)), signs = obs.filter(o => o.type === 'schild'), jumps = obs.filter(o => o.type === 'sprung');
-    for (let i = 0; i < W * H; i++) { const a = D[i * 4], b = D[i * 4 + 1], c = D[i * 4 + 2], hi = Math.max(a, b, c), lo = Math.min(a, b, c), d = hi - lo; if (d < 50) continue; const h = 60 * (hi === a ? (b - c) / d : hi === b ? 2 + (c - a) / d : 4 + (a - b) / d); K[i] = h > 28 && h < 62 ? 1 : h > 75 && h < 190 ? 2 : h >= 190 && h < 262 ? 3 : h < 14 ? 4 : 0; }
+    for (let i = 0; i < W * H; i++) { const a = D[i * 4], b = D[i * 4 + 1], c = D[i * 4 + 2], hi = Math.max(a, b, c), lo = Math.min(a, b, c), d = hi - lo; if (d < 50) continue; const h = 60 * (hi === a ? (b - c) / d : hi === b ? 2 + (c - a) / d : 4 + (a - b) / d); K[i] = h > 28 && h < 62 ? 1 : h > 75 && h < (scan ? 160 : 190) ? 2 : h >= 190 && h < 262 ? 3 : h < 14 ? 4 : 0; }
     for (const k of [3, 1, 2, 4]) {
       const out = [], M = new Uint8Array(W * H), I = new Int32Array((W + 1) * (H + 1)); for (let y = 0; y < H; y++) for (let x = 0, s = 0; x < W; x++) { s += M[y * W + x] = K[y * W + x] === k ? 1 : 0; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; }
       const fill = (x, y, q) => { const a = Math.max(0, x - q), b = Math.min(W, x + q + 1), c = Math.max(0, y - q), d = Math.min(H, y + q + 1); return (I[d * (W + 1) + b] - I[c * (W + 1) + b] - I[d * (W + 1) + a] + I[c * (W + 1) + a]) / (b - a) / (d - c); };
@@ -435,6 +512,11 @@
   const words = async (page, z) => { const [a, b, c, d, e, f] = page.getViewport({ scale: z }).transform; return (await page.getTextContent()).items.filter(i => i.str.trim()).map(i => { const m = i.transform; return { s: i.str, x: a * m[4] + c * m[5] + e, y: b * m[4] + d * m[5] + f, h: Math.hypot(m[2], m[3]) * z, r: Math.atan2(-(b * m[0] + d * m[1]), a * m[0] + c * m[1]) }; }); };
 
   // Alles zusammen: liefert Feld, Klasse und Schilder in Metern
+  // Scan: ein Punkt direkt am Schild zählt nur, wenn er in Größe und Farbe zu den freistehenden Punkten passt, sonst gehört er zum Schildbild
+  function lone(T, obs) {
+    const S = obs.filter(o => o.type === 'schild' && o.nums.length), at = q => Math.min(...S.map(o => Math.hypot(o.x - q.x, o.y - q.y))), D = T.filter(q => q.ink), free = D.filter(q => at(q) > 1.3);
+    for (const q of D) if (at(q) < 1.15 && q.type !== 'pylone' && !free.some(o => o.type === q.type && Math.abs(Math.log(o.size / q.size)) < .16 && Math.hypot(...o.ink.map((v, i) => v - q.ink[i])) < 42)) T.splice(T.indexOf(q), 1); for (const q of T) { delete q.size; delete q.ink; }
+  }
   function equip(res, T, f) {
     const by = (o, l, R) => T.filter(q => l.includes(q.type) && Math.hypot(q.x - o.x, q.y - o.y) < R).sort((p, q) => Math.hypot(p.x - o.x, p.y - o.y) - Math.hypot(q.x - o.x, q.y - o.y));
     // Pylonen und Hürden gehören oft zu mehreren Stationen und sind nur einmal gezeichnet. Darum stellt die App nie eigene dazu, sondern sagt, was sie nicht gefunden hat
@@ -445,6 +527,23 @@
     }
     res.things = T.length; for (const { of, ...q } of T.map(q => ({ ...q }))) res.obs.push({ ...q, nums: [], x: Math.min(f.w - .2, Math.max(.2, q.x)), y: Math.min(f.h - .2, Math.max(.2, q.y)) });
   }
+  // Start, Ziel und Schilder stehen so, wie die Lauflinie zu ihnen führt: gerade gezeichnete Schilder bleiben gerade
+  function straight(res, F) {
+    const P = window.Detect.PPM, Q = Math.PI / 2, near = a => Math.round(a / Q) * Q, S = res.obs.filter(o => o.type === 'schild'), W = (res.ways || []).map(w => { const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); return { ...w, L, r: Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) }; }).filter(w => w.L > .9 && !w.dash);
+    const to = (o, w) => { const c = Math.cos(w.r), s = Math.sin(w.r), x = o.x - w.a[0], y = o.y - w.a[1], u = Math.max(0, Math.min(w.L, x * c + y * s)); return Math.hypot(x - u * c, y - u * s); };
+    for (const o of S) if (o.nums.length) { const w = W.filter(w => turn(w.r, o.rot) < .22 && to(o, w) < 2.4).sort((p, q) => to(o, p) - to(o, q))[0]; if (w) o.rot = turn(w.r, near(w.r)) < .06 ? near(w.r) : w.r; else if (turn(o.rot, near(o.rot)) < .09) o.rot = near(o.rot); }
+    const end = (o, p) => Math.hypot(o.x - p[0], o.y - p[1]), start = S.find(o => o.code === 'start'), ziel = S.find(o => o.code === 'ziel');
+    if (start) {
+      const b = start.area, w = W.flatMap(w => w.tips.length ? [w] : [w, { ...w, a: w.b, b: w.a, r: w.r + Math.PI }]).filter(w => end(start, w.a) < 2.6).sort((p, q) => end(start, p.a) - end(start, q.a))[0]; let r = w ? w.r : start.rot; delete start.area;
+      if (b && b.fill > .74) { const l = b.w > b.h * 1.12 ? [-Q, Q] : b.h > b.w * 1.12 ? [0, Math.PI] : [0, Q, -Q, Math.PI]; r = l.sort((p, q) => turn(p, r) - turn(q, r))[0]; } else if (turn(r, near(r)) < .3) r = near(r); start.rot = r;
+      // kleines grünes R unten rechts auf dem Startschild: Hund wird rechts geführt
+      if (b) { const D = F.data, c = Math.cos(r), s = Math.sin(r); const L = []; for (let y = -.8; y <= .8; y += 1 / P) for (let x = -.8; x <= .8; x += 1 / P) { const X = Math.round((b.x + x) * P), Y = Math.round((b.y + y) * P); if (X < 0 || Y < 0 || X >= F.width || Y >= F.height || Math.abs(x) > b.w * .5 + .22 || Math.abs(y) > b.h * .5 + .22) continue; const i = (Y * F.width + X) * 4; if (D[i + 1] - D[i] > 18 && D[i] < 170 && D[i + 1] >= D[i + 2] - 12 && y * c - x * s > .04) L.push([x, y]); }
+        // die Raute ist kompakt. Eine grüne Lauflinie oder der Feldrand daneben ist lang und dünn
+        let hit = false; for (let y = -.8; y < .81 && !hit; y += .08) for (let x = -.8; x < .81; x += .08) { const q = L.filter(p => Math.abs(p[0] - x) < .3 && Math.abs(p[1] - y) < .3); if (q.length < 45) continue; const a = q.map(p => p[0]), e = q.map(p => p[1]), w = Math.max(...a) - Math.min(...a), h = Math.max(...e) - Math.min(...e); if (Math.min(w, h) > .24 && Math.max(w, h) < .58 && Math.max(w, h) < 2 * Math.min(w, h) && q.length > w * h * P * P * .33) { hit = true; break; } }
+        if (hit) start.code = 'startr'; }
+    }
+    if (ziel) { const w = W.flatMap(w => w.tips.length ? [w] : [w, { ...w, a: w.b, b: w.a, r: w.r + Math.PI }]).filter(w => end(ziel, w.b) < 2.6 && turn(w.r, ziel.rot) < 1.75).sort((p, q) => end(ziel, p.b) - end(ziel, q.b))[0]; if (w) ziel.rot = w.r; if (turn(ziel.rot, near(ziel.rot)) < .3) ziel.rot = near(ziel.rot); }
+  }
   function redWays(res) {
     // Ein roter Strich mit Pfeilspitze ist ein Laufweg und keine Linie auf dem Boden
     for (const w of res.ways) { if (!w.tips.length || !(parseInt(w.c.slice(1, 3), 16) > 150 && parseInt(w.c.slice(3, 5), 16) < 90)) continue; const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), c = (w.b[0] - w.a[0]) / L, s = (w.b[1] - w.a[1]) / L; res.obs = res.obs.filter(o => { if (o.type !== 'linie') return true; const x = o.x - w.a[0], y = o.y - w.a[1], u = x * c + y * s; return !(Math.abs(y * c - x * s) < .35 && u > 0 && u < L && Math.abs(Math.cos(o.rot) * c + Math.sin(o.rot) * s) > .97); }); }
@@ -453,7 +552,7 @@
     const f = o.f || field(im, gray(im)); if (!f) return null; const k = f.h * (f.x1 - f.x0) / (f.w * (f.y1 - f.y0)), even = o.photo || Math.abs(k - 1) < .13;
     // Feld gestaucht gedruckt, die Schilder aber nicht: mit gleichmäßigem Maßstab lesen, danach die Lage auf echte Meter strecken.
     // Sind die Schilder kleiner gezeichnet als üblich, in passender Vergrößerung noch einmal lesen
-    const go = (z, probe) => plan(im, { ...o, probe, wide: even ? 1 : k, f: even && z === 1 ? f : { ...f, w: f.w * z, h: f.h * z / (even ? 1 : k) } }); let z = 1, res = go(1, !even); const base = even && !o.photo ? res : null; if (!o.photo && res.high && res.high < 8.1) { z = 8.9 / res.high; res = go(z); } else if (!even) res = go(1);
+    BLUR = o.table && Object.values(o.table).some(c => c.alt) ? 1 : 0; const go = (z, probe) => plan(im, { ...o, probe, wide: even ? 1 : k, f: even && z === 1 ? f : { ...f, w: f.w * z, h: f.h * z / (even ? 1 : k) } }); let z = 1, res = go(1, !even); const base = even && !o.photo ? res : null; if (!o.photo && res.high && res.high < 8.1) { z = 8.9 / res.high; res = go(z); } else if (!even) res = go(1);
     // Kaum eine Schildnummer sicher gelesen: vielleicht sind sie in hellem Blau gedruckt, das sonst nur Laufpfeile haben
     if (!o.photo && res.klasse !== 'F' && res.good < .4) { BRIGHT = true; const pads = Object.values(res.table).some(c => c.pad) ? [true] : [false]; for (const p of pads) for (const q of even && z === 1 ? [1, .8] : [z]) { if (res.good > .85) break; PADDED = p; const r = go(q); if (r.good > res.good + .05) { res = r; res.z = q; } } z = res.z || z; BRIGHT = PADDED = false; res.hard = res.good < .95; }
     if (even && z === 1) return res; const y = new Map(); if (even) res.obs.forEach(q => { q.y /= z; }); else {
@@ -466,7 +565,7 @@
   }
   function plan(im, { text = [], pics = [], f, table = null, photo = false, wide = 1, probe = false }) {
     const D = window.Detect, P = D.PPM; let t = tableText(text, f);
-    if (Object.keys(t.map).length < 5) { const m = table || tableImage(im, f), v = Object.values(m), fci = t.fci || v.some(a => +a.c >= 400); t = { fci, klasse: fci ? 'F' : t.klasse, map: {} }; for (const [n, a] of Object.entries(m)) { const k = (!photo || a.cs > .55) && key(a.c, fci); if (k) t.map[n] = { ...k, d: a.d }; } }
+    if (Object.keys(t.map).length < 5) { const m = table || tableImage(im, f), v = Object.values(m), fci = t.fci || v.some(a => +a.c >= 400); t = { fci, klasse: fci ? 'F' : t.klasse, map: {} }; for (const [n, a] of Object.entries(m)) { const k = (!photo || a.cs > .55) && key(a.c, fci); if (k) t.map[n] = { ...k, d: a.d, ...(a.alt && a.alt.length > 1 && { alt: a.alt.map(o => ({ k: key(o.c, fci), p: o.p })).filter(o => o.k) }) }; } }
     if (!t.klasse) { const c = Object.values(t.map).map(k => k.code[0]); t.klasse = c.includes('3') ? '3' : c.includes('2') ? '2' : c.includes('1') ? '1' : 'B'; }
     const F = flat(im, f), W = F.width, H = F.height, res = { f, klasse: t.klasse, obs: [], table: t.map, F, miss: [] }; let max = 0, seen = null; if (photo) { const g = gray(F), { r, c } = ringNumbers(flat(im, f, 2), rings(F, g, W, H)); seen = { r, c, has: n => c.some(l => l[n] > (t.map[n] ? .7 : .9)) }; }
     for (let n = 1, k = 0; n <= 30 && (!photo || n < 6 || n - max < 4); n++) if ((t.map[n] || seen && seen.has(n)) && ++k >= n * .6 && (n < 3 || t.map[n - 1] || t.map[n - 2] || seen && (seen.has(n - 1) || seen.has(n - 2) || seen.has(n - 3)))) max = n; for (const n in t.map) if (+n > max) delete t.map[n]; if (max < 5) return res;
@@ -487,9 +586,9 @@
     } if (!seen) rs.forEach((o, i) => { const e = o.s ? Math.min(.1, Math.max(0, (o.s - 280) / 2000)) : .1; sc[i] = sc[i].map(v => v > .5 ? v + e : v); });
     // jeder Kreis gehört zu genau einer Station
     const NC = Math.max(max, rs.length) + max, own = seen ? [] : D.hungarian(Array.from({ length: NC }, (_, i) => Array.from({ length: NC }, (_, j) => i >= max ? 0 : j < rs.length ? 1 - sc[j][i + 1] : .5))).slice(0, max).map((j, i) => j < rs.length ? { x: rs[j].x, y: rs[j].y, v: sc[j][i + 1] } : null), near = (n, p) => { const o = own[n - 1]; if (o && o.v > .6) { const d = Math.hypot(o.x - p.x, o.y - p.y) / P; return d < 3 ? .55 * (1 - Math.max(0, d - 1.7) / 1.4) : -Math.min(.35, (d - 3) * .12); } let b = 0; rs.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.y - p.y) / P; if (d < 3) b = Math.max(b, (sc[i][n] - .45) * (1 - Math.max(0, d - 1.7) / 1.4)); }); return b; };
-    near.own = own; const G = flat(im, f, 2), list = []; for (let n = 1; n <= max; n++) list.push(t.map[n] ? show(t.map[n]) : '?'); const adds = Object.values(t.map).filter(c => c.add).map(c => 'Z' + c.add), L = photo ? { found: {} } : locate(F, G, list.concat(adds), t.fci, near), px = (f.x1 - f.x0) / f.w * PAD, fp = { x0: f.x0 - px, x1: f.x1 + px, y0: f.y0 - px, y1: f.y1 + px, w: f.w + 2 * PAD, h: f.h + 2 * PAD }, LP = photo && locatePhoto(flat(im, fp), flat(im, fp, 2), list, rs, sc, t.fci, n => t.map[n] && t.map[n].d > CUT2);
+    near.own = own; const G = flat(im, f, 2), list = []; for (let n = 1; n <= max; n++) list.push(t.map[n] ? show(t.map[n]) : '?'); const adds = Object.values(t.map).filter(c => c.add).map(c => 'Z' + c.add), L = photo ? { found: {} } : locate(F, G, list.concat(adds), t.fci, near, !Object.values(t.map).some(c => c.alt) ? [] : list.map((_, i) => { const c = t.map[i + 1], seen = new Set(); return c && c.alt && c.alt.map(o => { const t = show(o.k); seen.add(t); return { t, p: o.p, k: o.k, late: seen.size > 3 }; }); })), px = (f.x1 - f.x0) / f.w * PAD, fp = { x0: f.x0 - px, x1: f.x1 + px, y0: f.y0 - px, y1: f.y1 + px, w: f.w + 2 * PAD, h: f.h + 2 * PAD }, LP = photo && locatePhoto(flat(im, fp), flat(im, fp, 2), list, rs, sc, t.fci, n => t.map[n] && t.map[n].d > CUT2);
     const add = (n, x, y, rot, check) => { const c = t.map[n]; res.obs.push({ type: 'schild', code: c.code, ...(c.add && { add: c.add }), nums: [n], x: Math.min(f.w - .3, Math.max(.3, x)), y: Math.min(f.h - .3, Math.max(.3, y)), rot, ...((check || c.d < (Object.keys(t.map).length < max ? CUT2 : CUT)) && { check: true }) }); };
-    res.high = L.h; const good = Object.entries(L.found).filter(([k, r]) => k[0] !== 'Z' && r.s > .6).length, want = Object.keys(t.map).length; res.good = good / want;
+    for (const [n, r] of Object.entries(L.found)) if (r.k && t.map[n]) t.map[n] = { ...r.k, d: r.unsure ? 0 : 1 }; res.high = L.h; const good = Object.entries(L.found).filter(([k, r]) => k[0] !== 'Z' && r.s > .6).length, want = Object.keys(t.map).length; res.good = good / want;
     // Schilder als Bilder im PDF; manche Pläne zerlegen jedes Schild in ungedrehte Streifen, dann bleibt die Blickrichtung geschätzt
     let pc = pics.map(p => ({ x: (p.x - f.x0) * mx, y: (p.y - f.y0) * my, w: p.w * mx, h: p.h * my, a: p.a })).filter(p => p.x > 0 && p.y > 0 && p.x < f.w && p.y < f.h && Math.max(p.w, p.h) < 2.6); const flatPics = pc.every(p => Math.abs(p.a) < .02);
     // genau übereinanderliegende Streifen gehören zu einem Bild
@@ -514,19 +613,28 @@
     const st = n => res.obs.find(o => o.nums.includes(n)), last = Math.max(0, ...has), B = blobs(F, W, H, photo).map(b => ({ ...b, x: b.x / P, y: b.y / P })).filter(b => !res.obs.some(o => Math.hypot(o.x - b.x, o.y - b.y) < .9)), pick = (l, o) => o && l.sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y))[0];
     // Internationale Pläne: Start und Ziel sind Bilder ganz ohne Rot, der Start fast ganz blau, der Stern nur zum Teil
     const free = (lo, hi, not) => pc.filter(p => { if (Math.min(p.w, p.h) < .7 || Math.max(p.w, p.h) > 2 || res.obs.concat(not || []).some(o => Math.hypot(o.x - p.x, o.y - p.y) < .9)) return false; let n = 0, b = 0, r = 0; const q = .38 * Math.min(p.w, p.h) * P; for (let j = -q; j <= q; j++) for (let i = -q; i <= q; i++) { const x = Math.round(p.x * P + i), y = Math.round(p.y * P + j); if (x < 0 || y < 0 || x >= W || y >= H) continue; const z = (y * W + x) * 4, D0 = F.data; n++; if (D0[z + 2] > 80 && D0[z + 2] - D0[z] > 40) b++; if (D0[z] - D0[z + 2] > 60) r++; } return n && r < n * .01 && b > n * lo && b < n * hi; });
-    const first = st(Math.min(...has)), a = pick(B.filter(b => b.c === (t.fci ? 3 : 1) && b.fill > .7 && b.w > .6 && b.h > .6), first)
-      || !t.fci && !photo && pick(B.filter(b => b.c === 1 && b.fill > .38 && b.fill < .62 && Math.min(b.w, b.h) > .9 && Math.abs(b.w - b.h) < .25), first) || t.fci && pick(free(.6, 1), first), z = pick(B.filter(b => b.c === (t.fci ? 3 : 2) && b.fill > (photo ? .2 : .27) && b.fill < .58 && Math.max(b.w, b.h) > .62), st(last)) || t.fci && pick(free(.14, .72, a), st(last)), o1 = st(Math.min(...has)), o2 = st(last);
-    if (a) res.obs.unshift({ type: 'schild', code: 'start', nums: [], x: a.x, y: a.y, rot: Math.atan2(o1.y - a.y, o1.x - a.x) });
+    // Ring mit leerer Mitte ist der Kreis um eine Pylone, nicht der rote Zielstern
+    const ring = b => { let n = 0, k = 0; for (let j = -.12; j <= .121; j += .04) for (let i = -.12; i <= .121; i += .04) { const z = (Math.round((b.y + j) * P) * W + Math.round((b.x + i) * P)) * 4; n++; if (F.data[z] - F.data[z + 2] > 50 && F.data[z] - F.data[z + 1] > 50) k++; } return k < n * .4; };
+    const first = st(Math.min(...has)), a = pick(B.filter(b => b.c === (t.fci ? 3 : 1) && b.fill > .7 && Math.min(b.w, b.h) > (photo ? .52 : .6)), first)
+      || !t.fci && !photo && pick(B.filter(b => b.c === 1 && b.fill > .38 && b.fill < .62 && Math.min(b.w, b.h) > .9 && Math.abs(b.w - b.h) < .25), first) || t.fci && pick(free(.6, 1), first), z = pick(B.filter(b => b.c === (t.fci ? 3 : 2) && b.fill > (photo ? .2 : .27) && b.fill < .58 && Math.max(b.w, b.h) > .62 && (t.fci || !ring(b))), st(last)) || t.fci && pick(free(.14, .72, a), st(last)), o1 = st(Math.min(...has)), o2 = st(last);
+    if (a) res.obs.unshift({ type: 'schild', code: 'start', nums: [], x: a.x, y: a.y, rot: Math.atan2(o1.y - a.y, o1.x - a.x), ...(a.w && { area: a }) });
     if (z) res.obs.push({ type: 'schild', code: 'ziel', nums: [], x: z.x, y: z.y, rot: Math.atan2(z.y - o2.y, z.x - o2.x) });
     // Pläne nach der Ordnung vor 2027: 302 mit Zusatz a bis e war „Umdrehen, aus dem Winkel in Vorsitz“ (jetzt 214), 116 war „Doppelkehrt“ (jetzt 36)
     if (!t.fci) for (const o of res.obs) { const c = t.map[o.nums[0]]; if (!c) continue; const to = o.code === '3-302' && c.add ? '2-214' : c.old; if (to) { (res.old = res.old || []).push([o.nums[0], +o.code.slice(-3), to === '2-214' ? '214' : '36']); o.code = to; } }
     for (const o of res.obs) if (o.type === 'schild' && Rally.SIGNS[o.code].add && !o.add) o.check = true;      // Zusatzschild ist Pflicht, war aber nicht zu lesen
     if (!t.fci) boxes(F, res.obs);
     // Geräte aus dem Plan. Wo der Plan sie zeigt, stellt die App zu diesem Schild nichts mehr selbst dazu
-    const T = things(G, res.obs, photo && LP.all.filter(w => w.v > .9 && w.u > -.2).map(w => { const m = mid(w, t.fci); return { x: m.x / P, y: m.y / P }; }));
-    res.T = T; equip(res, T, f);
-    try { res.ways = photo ? [] : ways(F, res.obs, t.fci);
+    const T = things(G, res.obs, photo && LP.all.filter(w => w.v > .9 && w.u > -.2).map(w => { const m = mid(w, t.fci); return { x: m.x / P, y: m.y / P }; }), !!table && !photo);
+    if (photo && !t.fci) for (const b of B) if (b.c === 2 && Math.min(b.w, b.h) > .95 && Math.max(b.w, b.h) < 2.9 && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.3 && b.fill > .12 && b.fill < .4 && ring(b) && !T.some(q => q.type === 'kegel' && Math.hypot(q.x - b.x, q.y - b.y) < 1)) { T.push({ type: 'kegel', x: b.x, y: b.y, rot: 0 }); if (!T.some(q => q.type === 'kreis' && Math.hypot(q.x - b.x, q.y - b.y) < 1)) T.push({ type: 'kreis', x: b.x, y: b.y, rot: 0 }); }
+    if (table && !photo) lone(T, res.obs); res.T = T; equip(res, T, f);
+    try { res.ways = ways(F, res.obs, t.fci, !!table);
+    // Foto: der gedruckte Feldrand und bräunliche Stellen vom Tisch sind keine Laufwege
+    if (photo) { const X = W / P, Y = H / P, m = .55, pale = c => { const v = [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)); return v[0] > v[2] + 20 && v[0] >= v[1] && Math.max(...v) - Math.min(...v) < 130; };
+      res.ways = res.ways.filter(({ a, b, c }) => !(a[0] < m && b[0] < m || a[1] < m && b[1] < m || a[0] > X - m && b[0] > X - m || a[1] > Y - m && b[1] > Y - m) && !(/^#/.test(c) && pale(c))); }
+   
     redWays(res); } catch (e) { console.error(e); }
+    straight(res, F);
+    if (res.need && res.obs.some(o => o.type === 'sprung')) res.need = res.need.filter(q => q[1] !== 'Hürde'); res.small = !!table && !photo && res.obs.filter(o => o.check).length > max * .3;
     return res;
   }
   window.RallyRead = { photo, run, field, gray, straighten, pics, words };
