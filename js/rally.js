@@ -235,15 +235,7 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
   const PLUS = {}; for (const [k, name] of [['a', 'Hund rechts herum, Halt'], ['b', 'Hund links herum, Halt'], ['c', 'Hund rechts herum, vorwärts'], ['d', 'Hund links herum, vorwärts'], ['e', 'Zurück zum Hund']]) PLUS['Z-' + k] = { code: 'Z-' + k, set: 'vdh', plus: true, short: 'Z' + k, icon: 'z' + k, name };
   for (const n of ['B-014', 'B-025', 'B-032', '1-108', '1-114', '1-115', '2-214', '2-221', '2-222', '3-308', '3-309', '3-319', '3-323']) SIGNS[n].add = true;
 
-  // Auswahl Senioren nach Anhang 3
-  const seq = (k, s) => s.split(' ').map(n => k + '-' + n.padStart(3, '0'));
-  const SENIOR = new Set([...seq('B', '1 2 4 5 6 7 8 10 11 13 14 15 16 17 18 19 20 21 22 23 24 25 26 28 30 31 32 33 34 35 36'), ...seq('1', '102 103 104 105 107 108 109 110 111 112 116 117 118 119 120 123 124 126 127 128 129 130'), ...seq('2', '208 209 211 212 213 214 215 216 220 221 223 225 227 230 231 232 233'), ...seq('3', '303 307 312 318 329 332')]);
-  const has = c => s => s.set === 'vdh' && c.includes(s.cls);
-  const CLASSES = {
-    B: { name: 'Beginner', min: 15, max: 18, ok: has('B') }, 1: { name: 'Klasse 1', min: 18, max: 20, ok: has('B1') }, 2: { name: 'Klasse 2', min: 20, max: 22, ok: has('B12') },
-    3: { name: 'Klasse 3', min: 22, max: 24, ok: has('B123') }, S: { name: 'Senioren', min: 12, max: 14, ok: s => SENIOR.has(s.code) }, F: { name: 'FCI', min: 18, max: 20, ok: s => s.set === 'fci' },
-  };
-  const signs = c => Object.values(SIGNS).filter(s => !s.set || CLASSES[c].ok(s));
+  const signs = fci => Object.values(SIGNS).filter(s => !s.set || (s.set === 'fci') === fci);
 
   /* Geräte je Schild in Metern ab dem Schild: [Gerät, voraus, quer]. d = -1: Hund läuft links, 1: rechts.
    * Das Schild steht neben dem Laufweg, auf der anderen Seite als der Hund. */
@@ -441,5 +433,5 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
     const m = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); m.scale.set(1.24, 1.24 * H / 640, 1); m.center.set(.5, H > 360 ? .28 : .5); m.renderOrder = 10; return m;
   }
   const NAMES = { pylone: 'Pylone', kegel: 'Große Pylone', schale: 'Futterschale', sprung: 'Offene Hürde', linie: 'Linie am Boden', kreis: 'Kreis um Pylone' };
-  window.Rally = { SIGNS, PLUS, CLASSES, ADD, NAMES, MARKED, signs, kit, marks, groups, slots, get, face, build, label, load, restore, forget, count };
+  window.Rally = { SIGNS, PLUS, ADD, NAMES, MARKED, signs, kit, marks, groups, slots, get, face, build, label, load, restore, forget, count };
 })();
