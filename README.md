@@ -11,6 +11,8 @@ Reine Webseite ohne Server und ohne Konto. Pläne bleiben auf dem Gerät.
 **Genauigkeit:** Vor dem ersten Einsatz „Genauigkeit testen“ auf dem Platz laufen lassen und nachmessen.
 Gerätemaße nach den FCI-Geräterichtlinien vom 1. Juli 2023 (bei Spannen ein Wert innerhalb der Spanne, Höhen für Large).
 
+`js/kern.js` ist ein kleiner, selbst geschriebener Rechenkern für das Lesen von Fotos. Er wird mit `sh werkzeug/kern.sh` aus `werkzeug/kern.c` gebaut.
+
 **Fremde Bestandteile** (jeweils mit Lizenz im Ordner `vendor`): XR Engine © 2026 Niantic Spatial, Inc.
 (XR Engine License Agreement, https://github.com/8thwall/engine/blob/main/LICENSE, nur unverändert und nicht
 gegen Bezahlung nutzbar), three.js (MIT), PDF.js (Apache 2.0),

@@ -51,9 +51,12 @@
     const a = x.getImageData(0, 0, c.width, c.height).data, W = Math.floor(c.width / S), P = []; let s = 0; for (let j = 0; j < 15; j++) for (let i = 0; i < W; i++) { let v = 0; for (let q = 0; q < S; q++) for (let p = 0; p < S; p++) v += a[((j * S + q) * c.width + i * S + p) * 4 + 3]; P.push([i + .5 - c.width / S / 2, j + .5 - 7.5, v]); s += v; }
     s /= P.length; let e = 0; for (const p of P) { p[2] -= s; e += p[2] * p[2]; } e = Math.sqrt(e); for (const p of P) p[2] /= e; const r = { P, w, A: Float32Array.from(P.flat()) }; TX.set(k, r); return r;
   }
+  const Kern = window.Kern || { on: false, ready: () => {} }, spot10 = (...a) => Kern.on ? Kern.net(Digits.spot.Q, ...a) : Digits.spot(...a), ring30 = (...a) => Kern.on ? Kern.net(Digits.ring.Q, ...a) : Digits.ring(...a);
   function seek(map, W, H, T, z, a, x, y) {
     const c = Math.cos(a) * z, s = Math.sin(a) * z, A = T.A, L = A.length; let q = 0, m = 0, e = 0; x += .5; y += .5;
-    for (let k = 0; k < L; k += 3) { const u = A[k], v = A[k + 1], i = x + u * c - v * s | 0, j = y + u * s + v * c | 0; if (i < 0 || j < 0 || i >= W || j >= H) continue; const g = map[j * W + i]; if (g) { q += A[k + 2] * g; m += g; e += g * g; } }
+    if (T.R === undefined) { let r = 0; for (let k = 0; k < L; k += 3) r = Math.max(r, Math.hypot(A[k], A[k + 1])); T.R = r; }
+    if (Kern.on) return Kern.seek(map, W, H, T, z, a, x, y); const r = T.R * z + 1; if (x - r >= 0 && y - r >= 0 && x + r < W && y + r < H) for (let k = 0; k < L; k += 3) { const u = A[k], v = A[k + 1], g = map[(y + u * s + v * c | 0) * W + (x + u * c - v * s | 0)]; if (g !== 0) { q += A[k + 2] * g; m += g; e += g * g; } }      // ganz im Bild: ohne Randprüfung
+    else for (let k = 0; k < L; k += 3) { const u = A[k], v = A[k + 1], i = x + u * c - v * s | 0, j = y + u * s + v * c | 0; if (i < 0 || j < 0 || i >= W || j >= H) continue; const g = map[j * W + i]; if (g) { q += A[k + 2] * g; m += g; e += g * g; } }
     const n = L / 3; e -= m * m / n; return e < n * 150 ? 0 : q / Math.sqrt(e);
   }
   // Die Schildnummern sind einfarbig: auf VDH-Plänen dunkelblau (Pfeile reinblau), auf FCI-Plänen reinblau (Zeichnungen dunkelblau)
@@ -126,13 +129,13 @@
   function rings(F, g, W, H, need = 17, wide = 1) {
     const D = F.data, sat = c => { let t = 0; for (const [a, b] of C) { let v = 0, w = 255; for (const r of [c.r, c.r + .6]) { const i = (Math.round(c.y + b * r) * W + Math.round(c.x + a * r * (c.e || 1))) * 4, q = Math.max(D[i], D[i + 1], D[i + 2]) - Math.min(D[i], D[i + 1], D[i + 2]); v = Math.max(v, q); } t += v; } return t / N; };
     const N = 24, C = Array.from({ length: N }, (_, k) => { const a = (k * 7 % N) / N * 2 * Math.PI; return [Math.cos(a), Math.sin(a)]; }), all = [];
-    for (const e of Math.abs(wide - 1) > .25 ? [1, (1 + wide) / 2, wide] : Math.abs(wide - 1) > .1 ? [1, wide] : [1]) for (let r = 5.5; r < 10.5; r += .5) { const O = q => Int32Array.from(C, ([c, s]) => Math.round(s * q) * W + Math.round(c * q * e)), A = O(r), B = O(r + .6), E = O(r + 3); for (let y = 13; y < H - 13; y++) for (let x = 13; x < W - 13; x++) { let ok = 0, sum = 0; const o = y * W + x; for (let k = 0; k < N; k++) { const p = g[o + A[k]], q = g[o + B[k]], d = g[o + E[k]] - (p < q ? p : q); if (d > 14) { ok++; sum += Math.min(d, 90); } if (k - ok > 24 - need) break; } if (ok >= need) all.push({ x, y, r, e, s: ok * 20 + sum / N }); } }
+    for (const e of Math.abs(wide - 1) > .25 ? [1, (1 + wide) / 2, wide] : Math.abs(wide - 1) > .1 ? [1, wide] : [1]) for (let r = 5.5; r < 10.5; r += .5) { const O = q => Int32Array.from(C, ([c, s]) => Math.round(s * q) * W + Math.round(c * q * e)), A = O(r), B = O(r + .6), E = O(r + 3); const fast = Kern.on && Kern.rings(g, W, H, Int32Array.from([...A, ...B, ...E]), N, need); if (fast) { for (let i = 0; i < fast.length; i += 3) all.push({ x: fast[i] % W, y: fast[i] / W | 0, r, e, s: fast[i + 1] * 20 + fast[i + 2] / N }); continue; } for (let y = 13; y < H - 13; y++) for (let x = 13; x < W - 13; x++) { let ok = 0, sum = 0; const o = y * W + x; for (let k = 0; k < N; k++) { const p = g[o + A[k]], q = g[o + B[k]], d = g[o + E[k]] - (p < q ? p : q); if (d > 14) { ok++; sum += Math.min(d, 90); } if (k - ok > 24 - need) break; } if (ok >= need) all.push({ x, y, r, e, s: ok * 20 + sum / N }); } }
     all.sort((a, b) => b.s - a.s); const K = need < 17 && black(F), text = c => { let n = 0, k = 0, u = 0, sx = 0, sy = 0; for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { if (i * i + j * j > 36 || Math.hypot(i, j) > c.r - 1) continue; const z = (c.y + j) * W + c.x + i; k++; if (K[z] < 175) { n++; sx += i; sy += j; if (Math.abs(i) < 5 && Math.abs(j) < 4) u++; } } return n > k * .05 && n < k * .6 && u > n * .7 && Math.abs(sx) < n * 1.7 && Math.abs(sy) < n * 1.7; };
     const out = []; for (const c of all) { if (out.length > (K ? 220 : 140)) break; if ((!K || text(c)) && !out.some(o => Math.hypot(o.x - c.x, o.y - c.y) < (K ? 2.9 : 9)) && sat(c) < 60) out.push(c); } return out;
   }
   function numbers(g, W, H, rs, max, rough) {      // rough: nur grob, zum Aussortieren
     const m = new Float32Array(g.length); for (let i = 0; i < g.length; i++) m[i] = Math.max(0, 215 - g[i]);
-    const font = 'normal $px Ziffern A,Arial,Helvetica,sans-serif', sc = rs.map(c => { const l = [0]; for (let n = 1; n <= max; n++) { const T = word(String(n), font); let b = 0; for (const z of rough ? [.78] : [.68, .78, .9]) for (let dy = -1.5; dy <= 1.5; dy += rough ? 1.5 : .75) for (let dx = -1.5; dx <= 1.5; dx += rough ? 1.5 : .75) { let q = 0, a = 0, e = 0, k = 0, ta = 0, te = 0; for (const [u, v, t] of T.P) { if (Math.hypot(u * z, v * z) > c.r - 1.2) continue; const w = m[Math.round(c.y + v * z + dy) * W + Math.round(c.x + u * z + dx)]; q += t * w; a += w; e += w * w; ta += t; te += t * t; k++; } e -= a * a / k; te -= ta * ta / k; if (e > k * 200) b = Math.max(b, (q - ta * a / k) / Math.sqrt(e * te)); } l.push(b); } return l; });
+    const font = 'normal $px Ziffern A,Arial,Helvetica,sans-serif', sc = rs.map(c => { const l = [0], RR = (c.r - 1.2) ** 2; for (let n = 1; n <= max; n++) { const T = word(String(n), font), D = T.D || (T.D = Float64Array.from(T.P.flat())), DL = D.length; let b = 0; for (const z of rough ? [.78] : [.68, .78, .9]) for (let dy = -1.5; dy <= 1.5; dy += rough ? 1.5 : .75) for (let dx = -1.5; dx <= 1.5; dx += rough ? 1.5 : .75) { let q = 0, a = 0, e = 0, k = 0, ta = 0, te = 0; for (let i = 0; i < DL; i += 3) { const u = D[i], v = D[i + 1], t = D[i + 2], U = u * z, V = v * z; if (U * U + V * V > RR) continue; const w = m[Math.floor(c.y + V + dy + .5) * W + Math.floor(c.x + U + dx + .5)]; q += t * w; a += w; e += w * w; ta += t; te += t * t; k++; } e -= a * a / k; te -= ta * ta / k; if (e > k * 200) b = Math.max(b, (q - ta * a / k) / Math.sqrt(e * te)); } l.push(b); } return l; });
     return sc;
   }
   // Jede Nummer der Tabelle bekommt genau eine Fundstelle, jede Fundstelle höchstens eine Nummer
@@ -168,14 +171,14 @@
   // Zahl im Stationskreis auf einem Foto lesen und falsche Kreise aussortieren
   function ringNumbers(G, rs, g = gray(G)) {
     const W = G.width, H = G.height, m = new Float32Array(g.length); for (let i = 0; i < g.length; i++) m[i] = Math.max(0, Math.min(150, 250 - g[i])); const r = [], c = [];
-    const look = (o, D) => { const l = []; for (const R of [11.5, 13, 14.5]) for (const i of D) for (const j of D) if (D.length > 3 || !i || !j) l.push(Digits.ring(m, W, H, o.x * 2 + .5 + i, o.y * 2 + .5 + j, R, 0)); l.sort((a, b) => a[0] - b[0]); return { none: l[2][0], z: Array.from({ length: 31 }, (_, k) => k ? (l[0][k] + l[1][k] + l[2][k]) / 3 : 0) }; };
+    const look = (o, D) => { const l = []; for (const R of [11.5, 13, 14.5]) for (const i of D) for (const j of D) if (D.length > 3 || !i || !j) l.push(ring30(m, W, H, o.x * 2 + .5 + i, o.y * 2 + .5 + j, R, 0)); l.sort((a, b) => a[0] - b[0]); return { none: l[2][0], z: Array.from({ length: 31 }, (_, k) => k ? (l[0][k] + l[1][k] + l[2][k]) / 3 : 0) }; };
     for (const o of rs) { let l = look(o, [-1.5, 0, 1.5]); if (Math.max(...l.z) < .7) { const t = look(o, [-3, -1.5, 0, 1.5, 3]); if (Math.max(...t.z) > Math.max(...l.z)) l = t; } if (l.none > .6) continue; r.push(o); c.push(l.z); } return { r, c };
   }
   function plates(G, rs) {                                           // alle Schildnummern im Feld: { x, y, a, h, p: je Stelle die Wahrscheinlichkeiten }
     const W = G.width, H = G.height, P = window.Detect.PPM * 2, map = redInk(G), ST = 4, I = new Float64Array((W + 1) * (H + 1)); for (let y = 0; y < H; y++) { let r = 0; for (let x = 0; x < W; x++) { r += map[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + r; } }
     const box = (x, y, r) => { const a = Math.max(0, x - r), b = Math.min(W, x + r), c = Math.max(0, y - r), d = Math.min(H, y + r); return (I[d * (W + 1) + b] - I[c * (W + 1) + b] - I[d * (W + 1) + a] + I[c * (W + 1) + a]) / (4 * r * r); }, S = []; for (let y = 6; y < H - 6; y += ST) for (let x = 6; x < W - 6; x += ST) if (box(x, y, 9) > 22) S.push([x, y]);
-    const top = z => { let k = 0; for (let i = 1; i < 10; i++) if (z[i] > z[k]) k = i; return k; }, scan = (a, h, S) => { const L = []; for (const [x, y] of S) { const z = Digits.spot(map, W, H, x, y, h, a), v = 1 - z[10]; if (v > .5) L.push({ x, y, z, k: top(z), v: z[top(z)] }); } L.sort((p, q) => q.v - p.v); const o = []; for (const l of L) if (!o.some(q => Math.hypot(q.x - l.x, q.y - l.y) < h * .5)) o.push(l); return o; };
-    const best = (x, y, h, a) => { let b = null; for (const [i, j] of [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2]]) { const z = Digits.spot(map, W, H, x + i, y + j, h, a); if (!b || z[10] < b.z[10]) b = { x: x + i, y: y + j, z }; } return b; };
+    const top = z => { let k = 0; for (let i = 1; i < 10; i++) if (z[i] > z[k]) k = i; return k; }, scan = (a, h, S) => { const L = []; for (const [x, y] of S) { const z = spot10(map, W, H, x, y, h, a), v = 1 - z[10]; if (v > .5) L.push({ x, y, z, k: top(z), v: z[top(z)] }); } L.sort((p, q) => q.v - p.v); const o = []; for (const l of L) if (!o.some(q => Math.hypot(q.x - l.x, q.y - l.y) < h * .5)) o.push(l); return o; };
+    const best = (x, y, h, a) => { let b = null; for (const [i, j] of [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2]]) { const z = spot10(map, W, H, x + i, y + j, h, a); if (!b || z[10] < b.z[10]) b = { x: x + i, y: y + j, z }; } return b; };
     const join = (D, a, h) => { const c = Math.cos(a), s = Math.sin(a), out = [], next = (d, q) => { const l = D.filter(e => { const u = (e.x - d.x) * c + (e.y - d.y) * s, v = (e.y - d.y) * c - (e.x - d.x) * s; return q * u > h * .5 && q * u < h * 1.05 && Math.abs(v) < h * .28; }).sort((p, r) => r.v - p.v)[0]; if (l) return l; const b = best(d.x + q * c * h * .78, d.y + q * s * h * .78, h, a); return b.z[10] < .55 ? { ...b, k: top(b.z), v: b.z[top(b.z)] } : null; };
       for (const d of D) { const w = [d]; for (let e = d; w.length < 5 && (e = next(e, 1));) w.push(e); for (let e = d; w.length < 5 && (e = next(e, -1));) w.unshift(e); if (w.length < 2 || w.length > 3) continue; const x = w.reduce((t, e) => t + e.x, 0) / w.length, y = w.reduce((t, e) => t + e.y, 0) / w.length; if (!out.some(o => Math.hypot(o.x - x, o.y - y) < h * .4)) out.push({ x, y, a, h, p: w.map(e => e.z), v: w.reduce((t, e) => t + 1 - e.z[10], 0) / w.length }); } return out; };
     const A = [0, 1, 2, 3].map(k => k * Math.PI / 2), T = []; for (const h of [18, 22]) { T.push((h => { const l = A.flatMap(a => join(scan(a, h, S), a, h)); return { h, l, n: l.reduce((t, w) => t + (w.p.length === 3 ? w.v - .5 : 0), 0) }; })(h)); } const t = !T[1] || T[0].n > T[1].n ? T[0] : T[1], h = t.h; let l = t.l.concat(T.filter(q => q !== t).flatMap(q => q.l));
@@ -185,7 +188,7 @@
   }
   // Gezielt nach einer bekannten Nummer suchen: jede Stelle in S, jede Richtung in A
   function hunt(map, W, H, S, A, h, t) {
-    const n = t.length, L = [], at = (x, y, a, i) => { const u = (i - (n - 1) / 2) * h * .78; return Digits.spot(map, W, H, x + Math.cos(a) * u, y + Math.sin(a) * u, h, a)[+t[i]]; };
+    const n = t.length, L = [], at = (x, y, a, i) => { const u = (i - (n - 1) / 2) * h * .78; return spot10(map, W, H, x + Math.cos(a) * u, y + Math.sin(a) * u, h, a)[+t[i]]; };
     for (const a of A) for (const [x, y] of S) { let v = 0; for (let i = 0; i < n; i++) { const p = at(x, y, a, i); if (p < .08) { v = -9; break; } v += Math.log(p); } if (v > -2.6) L.push({ x, y, a, v }); }
     L.sort((p, q) => q.v - p.v); let b = null; for (const l of L.slice(0, 12)) for (const i of [-3, -1.5, 0, 1.5, 3]) for (const j of [-3, -1.5, 0, 1.5, 3]) { let v = 0; for (let k = 0; k < n; k++) v += Math.log(Math.max(.01, at(l.x + i, l.y + j, l.a, k))); if (!b || v > b.v) b = { x: l.x + i, y: l.y + j, a: l.a, v }; }
     return b && b.v / n > -.4 ? { ...b, f: b.v / n } : null;
@@ -481,7 +484,7 @@
     const n = Math.round(w * k), m = Math.round(h * k), b = new Float32Array(n * m), S = new Float64Array((n + 1) * (m + 1)), Q = new Float64Array((n + 1) * (m + 1)), z = K / k, r = Math.max(1, Math.round(z)); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { let v = 0; for (let e = 0; e < r; e++) for (let d = 0; d < r; d++) { const x = X + (i + (d + .5) / r) * z - .5, y = Y + (j + (e + .5) / r) * z - .5 + a * i * z, p = Math.floor(x), q = Math.floor(y); if (p < 0 || q < 0 || p >= W - 1 || q >= H - 1) continue; const f = x - p, t = y - q, s = q * W + p; v += (g[s] * (1 - f) + g[s + 1] * f) * (1 - t) + (g[s + W] * (1 - f) + g[s + W + 1] * f) * t; } b[j * n + i] = v / r / r; }
     for (let j = 0; j < m; j++) { let s = 0, q = 0; for (let i = 0; i < n; i++) { const v = b[j * n + i]; s += v; q += v * v; S[(j + 1) * (n + 1) + i + 1] = S[j * (n + 1) + i + 1] + s; Q[(j + 1) * (n + 1) + i + 1] = Q[j * (n + 1) + i + 1] + q; } } return { b, n, m, S, Q, k };
   }
-  function fits(P, T, x, y) { const { b, n, m, S, Q } = P, { W, H } = T; if (x < 0 || y < 0 || y + H > m) return 0; const w = W; if (x + W > n) return 0; const A = (M) => M[(y + H) * (n + 1) + x + w] - M[y * (n + 1) + x + w] - M[(y + H) * (n + 1) + x] + M[y * (n + 1) + x], c = w * H, s = A(S), e = A(Q) - s * s / c; if (e < c * 9) return 0; let v = 0; const t = T.b; for (let j = 0; j < H; j++) { let p = (y + j) * n + x, q = j * W; for (let i = 0; i < w; i++) v += b[p + i] * t[q + i]; } return v / Math.sqrt(e); }
+  function fits(P, T, x, y) { const { b, n, m, S, Q } = P, { W, H } = T; if (x < 0 || y < 0 || y + H > m) return 0; const w = W; if (x + W > n) return 0; const A = (M) => M[(y + H) * (n + 1) + x + w] - M[y * (n + 1) + x + w] - M[(y + H) * (n + 1) + x] + M[y * (n + 1) + x], c = w * H, s = A(S), e = A(Q) - s * s / c; if (e < c * 9) return 0; const t = T.b, w4 = w - 3; if (Kern.on) return Kern.dot(b, y * n + x, n, t, w, H) / Math.sqrt(e); let v = 0, v1 = 0, v2 = 0, v3 = 0; for (let j = 0; j < H; j++) { const p = (y + j) * n + x, q = j * W; let i = 0; for (; i < w4; i += 4) { v += b[p + i] * t[q + i]; v1 += b[p + i + 1] * t[q + i + 1]; v2 += b[p + i + 2] * t[q + i + 2]; v3 += b[p + i + 3] * t[q + i + 3]; } for (; i < w; i++) v += b[p + i] * t[q + i]; } return (v + v1 + (v2 + v3)) / Math.sqrt(e); }
   // k: Punkte je Meter, MAX: weiter rechts beginnt die nächste Spalte
   const trim = (T, w) => { if (T.W <= w) return T; const b = new Float32Array(w * T.H); let m = 0, e = 0; for (let j = 0; j < T.H; j++) for (let i = 0; i < w; i++) m += b[j * w + i] = T.b[j * T.W + i]; m /= b.length; for (let i = 0; i < b.length; i++) { b[i] -= m; e += b[i] * b[i]; } e = Math.sqrt(e) || 1; for (let i = 0; i < b.length; i++) b[i] /= e; return { ...T, b, W: w }; };
   const FORM = new Map(), form = (c, s, k, q, em, max, sx = 1) => { const id = [c, s, k, q, em, sx.toFixed(3)].join('|'); let T = FORM.get(id); if (!T) { if (FORM.size > 5000) FORM.clear(); FORM.set(id, T = rowForm(c, s, k, q, em, sx)); } return trim(T, Math.round(max * k)); };
@@ -601,16 +604,50 @@
   // Foto: Feldrahmen suchen oder vier Ecken nehmen, glattziehen und die richtige Seite nach oben drehen
   // Internationale Schilder sind weiß und blau, die deutschen gelb
   function world(im, f) { const D = im.data; let y = 0, u = 0, n = 0; for (let j = Math.round(f.y0 + 4); j < f.y1 - 4; j += 2) for (let i = Math.round(f.x0 + 4); i < f.x1 - 4; i += 2) { const k = (j * im.width + i) * 4, r = D[k], b = D[k + 2]; n++; if (r > 130 && r - b > 75 && D[k + 1] - b > 35 && r - D[k + 1] < 90 && r >= D[k + 1] - 6) y++; else if (b - r > 55 && b - D[k + 1] > 45 && r < 90) u++; } if (window.DBG) console.log('RW gelb', (y / n * 100).toFixed(2), 'blau', (u / n * 100).toFixed(2)); return y > n * .004 ? false : u > n * .004 ? true : null; }
-  function photo(im, q, size) {
+  function lay(im, q, size) {
     const l = Photo.light(im); let a = null, z = null, top = -1;
     // mehrere Anläufe für den Rahmen; gut ist einer, in dem das Meterraster klar aufgeht
     if (q) { a = { q }; z = Photo.flatten(l, q, undefined, size); } else for (const [i, n, gr] of [[im, 900], [l, 900], [im, 700], [im, 1150], [l, 900, 1], [l, 1300, 1]]) { if (gr && z) break; const b = Photo.frame(i, n, gr ? 5 : 14, gr ? .3 : .4, gr), c = b && Photo.flatten(l, b.q, b.cut, b.size, !!gr); if (!c) continue; const std = c.w === 30 && c.h === 20, v = Math.min(8, c.ok) + (std ? 4 : 0); if (v > top) { top = v; a = b; z = c; } if (std && c.ok >= 5) break; }
     if (!z) return null;
-    const v = (z.w === z.h ? [0, 1, 2, 3] : [0, 1]).map(b => { const r = z.make(b); WORLD = world(r.im, r.f); const t = both(r.im, r.f), n = Object.values(t).reduce((s, c) => s + c.s + c.cs - 1.2, 0); return { ...r, t, n, world: WORLD }; }).sort((a, b) => b.n - a.n);
-    // Deutsche Pläne: die Tabelle zusätzlich als Text lesen. Findet sich so herum nichts, steht das Foto auf dem Kopf
-    if (!v[0].world) for (const r of v.slice(0, 2)) { const x = tableText2(r.im, r.f); if (x && Object.values(x).filter(c => c.v > .7).length > 4 && med(Object.values(x).map(c => c.d)) > .03) { WORLD = r.world; return { ...r, t: merge(r.t, x), q: a.q }; } }
-    WORLD = v[0].world; return { ...v[0], q: a.q };
+    return { q: a.q, v: (z.w === z.h ? [0, 1, 2, 3] : [0, 1]).map(b => { const r = z.make(b); return { ...r, world: world(r.im, r.f) }; }) };
   }
+  async function photo(im, q, size) {
+    const L = await step('lay', im, q, size); if (!L) return null;
+    // Beide Richtungen gleichzeitig; sind Helfer frei, läuft auch das Lesen als Text schon mit
+    const slot = L.v.map(r => ({ r })), text = o => o.x = o.x || step('text', o.r); slot.forEach((o, i) => { o.t = step('table', o.r); if (slot.length < 3 && !o.r.world && crew.length > i + 2) text(o); });
+    const v = []; for (const o of slot) { const t = await o.t, n = Object.values(t).reduce((s, c) => s + c.s + c.cs - 1.2, 0); v.push({ ...o.r, t, n, o }); } v.sort((a, b) => b.n - a.n); const end = (r, t) => { for (const o of slot) if (o.x) drop(o.x); const { o, ...z } = r; WORLD = r.world; return { ...z, t, q: L.q }; };
+    // Deutsche Pläne: die Tabelle zusätzlich als Text lesen. Findet sich so herum nichts, steht das Foto auf dem Kopf
+    if (!v[0].world) for (const r of v.slice(0, 2)) { const x = await text(r.o); if (x && Object.values(x).filter(c => c.v > .7).length > 4 && med(Object.values(x).map(c => c.d)) > .03) return end(r, merge(r.t, x)); }
+    return end(v[0], v[0].t);
+  }
+  /* Teilschritte, die ein Helfer (helfer.js) neben der Seite rechnen kann. Ohne Helfer laufen sie hier, das Ergebnis ist dasselbe.
+   * ring und kreis sind versteckte Merkmale und gehen beim Verschicken verloren, deshalb reisen sie einzeln mit */
+  const STEP = {
+    lay, table: r => { WORLD = r.world; return both(r.im, r.f); }, text: r => tableText2(r.im, r.f),
+    run: (im, o) => { const r = run(im, o); return r && { r, mark: r.obs.map(o => o.ring && { kreis: o.kreis }) }; },
+    // Schriftprobe: Sehen die Ziffern im Helfer anders aus als auf der Seite, wird er nicht benutzt
+    look: () => [...FONTS, ...THIN].map(f => word('0123456789', f).A).concat(rowForm('215', 'B: Ohne Umdrehen', 24, .035, .3).b),
+  };
+  const HOME = document.currentScript && document.currentScript.src; let crew = [], jobs = [], nr = 0, off = false;
+  const next = () => { for (const h of crew) { if (h.job || !jobs.length) continue; const j = h.job = jobs.shift(); j.h = h; h.w.postMessage({ id: j.id, name: j.name, args: j.args }); } };
+  const rest = () => { for (const h of crew) h.w.terminate(); crew = []; jobs = []; };
+  const drop = p => { jobs = jobs.filter(j => j.p !== p); };
+  function step(name, ...args) {
+    const here = async () => STEP[name](...args), j = { id: ++nr, name, args }; if (!crew.length) { let r = null; return { then: (a, b) => (r = r || here()).then(a, b) }; }      // ohne Helfer erst rechnen, wenn das Ergebnis gebraucht wird
+    j.p = new Promise((ok, no) => { j.ok = ok; j.no = no; }).catch(e => { console.warn('Helfer ausgefallen, weiter auf der Seite:', e); off = true; const l = crew.map(h => h.job).concat(jobs).filter(q => q && q !== j); rest(); for (const q of l) q.no('mit ausgefallen'); return here(); });
+    jobs.push(j); next(); return j.p;
+  }
+  function hire() {
+    if (off || crew.length || !HOME || typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return Promise.resolve(); const c = navigator.hardwareConcurrency || 2, n = c < 2 ? 0 : navigator.deviceMemory < 3 ? 2 : Math.min(4, Math.max(2, c - 1)); if (!n) return Promise.resolve();
+    const mine = STEP.look(), like = b => b && b.length === mine.length && mine.every((a, i) => { if (a.length !== b[i].length) return false; const st = i < mine.length - 1 ? 3 : 1; let ab = 0, aa = 0, bb = 0; for (let k = st - 1; k < a.length; k += st) { ab += a[k] * b[i][k]; aa += a[k] * a[k]; bb += b[i][k] * b[i][k]; } return ab > .995 * Math.sqrt(aa * bb); });
+    return Promise.all(Array.from({ length: n }, () => new Promise(ok => {
+      let w; const no = e => { if (w) w.terminate(); if (e) console.warn('Helfer startet nicht:', e); ok(null); }; try { w = new Worker(HOME.replace('rallyfoto', 'helfer')); } catch (e) { no(e); return; } const t = setTimeout(() => no('Zeit'), 10000), h = { w, job: null };
+      w.onerror = e => { clearTimeout(t); if (e.preventDefault) e.preventDefault(); if (h.job) h.job.no(e.message || 'Fehler'); else no(e.message || 'Fehler'); };
+      w.onmessage = ({ data: { id, r, e } }) => { if (!id) { clearTimeout(t); if (e || !like(r)) no(e || 'andere Schrift'); else ok(h); return; } const j = h.job; h.job = null; next(); if (j && j.id === id) if (e) j.no(e); else j.ok(r); };
+    }))).then(l => { l = l.filter(Boolean); if (l.length < 2) { for (const h of l) h.w.terminate(); off = true; l = []; } crew = l; });
+  }
+  // Ein Durchgang über das Feld, wenn möglich beim Helfer
+  const runAt = async (im, o) => { const q = await step('run', im, o); if (!q) return null; q.r.obs.forEach((o, i) => { const m = q.mark[i]; if (m && !o.ring) { Object.defineProperty(o, 'ring', { value: true }); if (m.kreis) Object.defineProperty(o, 'kreis', { value: m.kreis }); } }); return q.r; };
   const CUT = .03, CUT2 = .07;                    // so knapp muss eine Schildnummer vor der zweitbesten liegen, damit sie als unsicher gilt
   function blobs(F, W, H, photo, open) {          // Start- und Zielzeichen: gefülltes Feld oder Stern
     const D = F.data, m = new Uint8Array(W * H), out = []; for (let i = 0; i < W * H; i++) { const r = D[i * 4], g = D[i * 4 + 1], b = D[i * 4 + 2]; m[i] = r > 170 && g > 120 && b < 110 ? 1 : (photo ? r > 95 && r - g > 60 && r - b > 55 : r > 140 && g < 90 && b < 90) ? 2 : b > 90 && r < 90 && g < 90 && b - r > 50 ? 3 : 0; }
@@ -839,16 +876,16 @@
    * Je Farbe die längste Gerade suchen (Hough), abziehen, weiter. Übrig bleiben die kurzen Pfeile, die findet ihre Form.
    * Nicht gemeint sind rote Kästen um Mehrschildübungen, Hürden und die dicken Pfeile in den Schildbildern */
   function ways(F, obs, fci, scan) {
-    const W = F.width, H = F.height, D = F.data, P = window.Detect.PPM, all = [], K = new Uint8Array(W * H), A = 180, S = Array.from({ length: A }, (_, a) => [Math.cos(a * Math.PI / A), Math.sin(a * Math.PI / A)]), R = Math.ceil(Math.hypot(W, H)), signs = obs.filter(o => o.type === 'schild'), jumps = obs.filter(o => o.type === 'sprung');
+    const W = F.width, H = F.height, D = F.data, P = window.Detect.PPM, all = [], K = new Uint8Array(W * H), A = 180, S = Array.from({ length: A }, (_, a) => [Math.cos(a * Math.PI / A), Math.sin(a * Math.PI / A)]), R = Math.ceil(Math.hypot(W, H)), CX = Float64Array.from({ length: W * A }, (_, i) => (i / A | 0) * S[i % A][0]), CY = Float64Array.from({ length: H * A }, (_, i) => (i / A | 0) * S[i % A][1]), signs = obs.filter(o => o.type === 'schild'), jumps = obs.filter(o => o.type === 'sprung');
     for (let i = 0; i < W * H; i++) { const a = D[i * 4], b = D[i * 4 + 1], c = D[i * 4 + 2], hi = Math.max(a, b, c), lo = Math.min(a, b, c), d = hi - lo; if (d < 50) continue; const h = 60 * (hi === a ? (b - c) / d : hi === b ? 2 + (c - a) / d : 4 + (a - b) / d); K[i] = h > 28 && h < 62 ? 1 : h > 75 && h < (scan ? 160 : 190) ? 2 : h >= 190 && h < 262 ? 3 : h < 14 ? 4 : 0; }
     for (const k of [3, 1, 2, 4]) {
       const out = [], M = new Uint8Array(W * H), I = new Int32Array((W + 1) * (H + 1)); for (let y = 0; y < H; y++) for (let x = 0, s = 0; x < W; x++) { s += M[y * W + x] = K[y * W + x] === k ? 1 : 0; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; }
       const fill = (x, y, q) => { const a = Math.max(0, x - q), b = Math.min(W, x + q + 1), c = Math.max(0, y - q), d = Math.min(H, y + q + 1); return (I[d * (W + 1) + b] - I[c * (W + 1) + b] - I[d * (W + 1) + a] + I[c * (W + 1) + a]) / (b - a) / (d - c); };
       const color = l => { const q = l.map(([x, y]) => [0, 1, 2].map(j => D[(y * W + x) * 4 + j])).sort((a, b) => Math.max(...b) - Math.min(...b) - Math.max(...a) + Math.min(...a)).slice(0, Math.max(3, l.length >> 2)); return '#' + [0, 1, 2].map(j => Math.round(med(q.map(p => p[j]))).toString(16).padStart(2, '0')).join(''); };      // die kräftigsten Punkte, der Rand der Linie ist verwaschen
       let pts = []; for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (M[y * W + x] && fill(x, y, 5) < .55) pts.push([x, y]);
-      const V = new Uint16Array(A * (2 * R + 1)), vote = (l, s) => { for (const [x, y] of l) for (let a = 0; a < A; a++) V[a * (2 * R + 1) + Math.round(x * S[a][0] + y * S[a][1]) + R] += s; }; vote(pts, 1);
+      const KL = Kern.on && Kern.lines(A, S, R), V = KL ? null : new Uint16Array(A * (2 * R + 1)), vote = KL ? KL.vote : (l, s) => { for (const [x, y] of l) for (let a = 0, i = x * A, j = y * A, o = R; a < A; a++, o += 2 * R + 1) V[o + Math.floor(CX[i + a] + CY[j + a] + .5)] += s; }; vote(pts, 1);
       for (let go = 0, poor = 0; go < 90 && poor < 12 && pts.length > 25; go++) {
-        let b = 0, at = 0; for (let i = 0; i < V.length; i++) if (V[i] > b) { b = V[i]; at = i; } if (b < P * (k === 3 && !fci ? .55 : .8)) break; const a = at / (2 * R + 1) | 0, ro = at % (2 * R + 1) - R; let [c, s] = S[a], q = ro, on = [];
+        let b = 0, at = 0; if (KL) [b, at] = KL.top(); else for (let i = 0; i < V.length; i++) if (V[i] > b) { b = V[i]; at = i; } if (b < P * (k === 3 && !fci ? .55 : .8)) break; const a = at / (2 * R + 1) | 0, ro = at % (2 * R + 1) - R; let [c, s] = S[a], q = ro, on = [];
         for (let fit = 0; fit < 2; fit++) {                       // Gerade nachziehen
           on = pts.filter(([x, y]) => Math.abs(x * c + y * s - q) < 2.6); const n = on.length, mx = on.reduce((t, p) => t + p[0], 0) / n, my = on.reduce((t, p) => t + p[1], 0) / n; let xx = 0, yy = 0, xy = 0; for (const [x, y] of on) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
           const w = .5 * Math.atan2(2 * xy, xx - yy), nc = -Math.sin(w), ns = Math.cos(w); if (Math.abs(nc * c + ns * s) < .995) break; const f = nc * c + ns * s < 0 ? -1 : 1; c = nc * f; s = ns * f; q = mx * c + my * s; }
@@ -990,7 +1027,7 @@
     // Stationsnummern rund um Kästen lesen: Netz und gedruckte Zahl müssen sich einig sein
     const L = full.slice(), memo = new Map(), around = l => l.map(c => {
       if (memo.has(c)) return memo.get(c); const o = [], z = Math.cos(c.a), q = Math.sin(c.a), inside = (x, y) => L.some(c => { const z = Math.cos(c.a), q = Math.sin(c.a), dx = x / s - c.x, dy = y / s - c.y; return Math.abs(dx * z + dy * q) < c.w / 2 && Math.abs(dy * z - dx * q) < c.h / 2; });
-      for (let v = -c.h / 2 - .65; v <= c.h / 2 + .65; v += .05) for (let u = -c.w / 2 - .65; u <= c.w / 2 + .65; u += .05) { const e = Math.max(Math.abs(u) - c.w / 2, Math.abs(v) - c.h / 2), x = (c.x + u * z - v * q) * s, y = (c.y + u * q + v * z) * s; if (e < .1 || inside(x, y) || x < 14 || y < 14 || x > W - 14 || y > H - 14) continue; let k = 0, m = 0; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { m++; if (g[Math.round(y + j) * W + Math.round(x + i)] < 190) k++; } if (k > m * .1 && k < m * .75) o.push({ x, y, q: Digits.ring(soft, W, H, x, y, 13, 0) }); }
+      for (let v = -c.h / 2 - .65; v <= c.h / 2 + .65; v += .05) for (let u = -c.w / 2 - .65; u <= c.w / 2 + .65; u += .05) { const e = Math.max(Math.abs(u) - c.w / 2, Math.abs(v) - c.h / 2), x = (c.x + u * z - v * q) * s, y = (c.y + u * q + v * z) * s; if (e < .1 || inside(x, y) || x < 14 || y < 14 || x > W - 14 || y > H - 14) continue; let k = 0, m = 0; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { m++; if (g[Math.round(y + j) * W + Math.round(x + i)] < 190) k++; } if (k > m * .1 && k < m * .75) o.push({ x, y, q: ring30(soft, W, H, x, y, 13, 0) }); }
       const r = { best: n => { const T = word(String(n), 'normal $px Ziffern A,Arial,Helvetica,sans-serif'); let b = { v: 0 }, t = o.filter(p => p.q[n] > .02).sort((a, b) => b.q[n] - a.q[n]).slice(0, 8); for (const p of t) { let w = 0; for (const h of [.21, .25]) for (const dx of [-2, -1, 0, 1, 2]) for (const dy of [-2, -1, 0, 1, 2]) w = Math.max(w, seek(pale, W, H, T, h * s / 10, 0, p.x + dx, p.y + dy)); const v = w * .5 + p.q[n] * .5; if (v > b.v) b = { v, x: p.x / s, y: p.y / s }; } return b; } }; memo.set(c, r); return r;
     });
     { const E = around(full), by = p => Math.min(...full.map(c => edge(c, p))); for (const n of all) { let b = { v: 0 }; for (const e of E) { const q = e.best(n); if (q.v > b.v) b = q; } if (window.DBG) console.log('RW rund', n, b.v.toFixed(2), b.x && b.x.toFixed(1) + ',' + b.y.toFixed(1), at[n] ? at[n].x.toFixed(1) + ',' + at[n].y.toFixed(1) : '-'); if (b.v > .78 && !(at[n] && by(at[n]) < 1.1 && (by(b) > .8 || at[n].v >= b.v) || at[n] && at[n].v >= .8)) at[n] = { x: b.x, y: b.y, v: b.v }; } for (const n of all) if (at[n] && (at[n].v || 0) < .97 && by(at[n]) > 2.4) delete at[n]; for (const n of all) for (const m of all) if (at[n] && at[m] && n !== m && Math.hypot(at[n].x - at[m].x, at[n].y - at[m].y) < .6 && at[n].v < .8 && at[m].v > at[n].v + .15) { delete at[n]; break; } ns.length = 0; for (const n of all) if (at[n]) ns.push(n); }
@@ -1127,6 +1164,6 @@
     return res;
   }
   // Vergleichsziffern kommen mit der App, damit jedes Handy gleich liest
-  const ready = () => Promise.all([document.fonts.load('20px Tabelle', 'Halt'), ...['A', 'C'].flatMap(f => ['', 'bold '].map(b => document.fonts.load(b + '20px "Ziffern ' + f + '"', '0123')))]).catch(() => {});
-  window.RallyFoto = { CUT, key, unite, ready, photo, run, field, gray, straighten, pics, words };
+  const ready = () => Promise.all([Kern.ready(), document.fonts.load('20px Tabelle', 'Halt'), ...['A', 'C'].flatMap(f => ['', 'bold '].map(b => document.fonts.load(b + '20px "Ziffern ' + f + '"', '0123')))]).catch(() => {});
+  window.RallyFoto = { CUT, key, unite, ready, hire, rest, STEP, photo, run, runAt, field, gray, straighten, pics, words };
 })();
