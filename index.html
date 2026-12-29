@@ -60,8 +60,17 @@
 
 <main id="v-plan" class="fill" hidden>
   <div class="stage"><svg id="planSvg" role="img" aria-label="Parcoursplan"></svg>
+    <svg id="lupe" aria-hidden="true" hidden></svg>
     <div class="zoom"><button id="zin" aria-label="Vergrößern">+</button><button id="zout" aria-label="Verkleinern">−</button></div></div>
   <div class="panel" id="planPanel"></div>
+</main>
+
+<main id="v-check" class="fill" hidden>
+  <div id="chkHead"><b id="chkT"></b><span id="chkN"></span><i id="chkBar"></i></div>
+  <div class="stage"><svg id="chkSvg" role="img" aria-label="Ausschnitt aus deinem Plan"></svg>
+    <div class="zoom"><button id="chkAll" aria-label="Ganzes Feld oder Ausschnitt">⤢</button></div></div>
+  <div class="panel" id="chkPanel"></div>
+  <div id="chkFoot"><button id="chkBack">Zurück</button><button id="chkSkip">Später</button><button id="chkOk" class="btn">Passt</button></div>
 </main>
 
 <main id="v-field" class="fill" hidden>

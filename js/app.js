@@ -42,28 +42,28 @@
     $('list').replaceChildren(...l.map(c => { const li = document.createElement('li'); let sure = false; const d = btn('Löschen', () => { if (!sure) { sure = true; d.textContent = 'Wirklich?'; return; } localStorage.setItem(KEY, JSON.stringify(all().filter(x => x.id !== c.id))); list(); }, 'del'); li.append(btn(c.name, () => open(c)), d); return li; }));
   }
   function open(c) {
-    C = c; undo = []; sel = -1; vb = null; $('undo').hidden = true; $('title').value = c.name;
+    C = c; undo = []; sel = -1; drop = null; vb = null; $('undo').hidden = true; $('title').value = c.name;
     // Früher gespeicherte Pläne: 302 mit Zusatz a bis e ist die alte Nummer für 214. Als 302 stellte die App dort zwei Hürden auf, die es nicht gibt
     const old = c.obs.filter(o => o.code === '3-302' && o.add); for (const o of old) { o.code = '2-214'; delete o.bare; }
     go('plan'); if (old.length) { save(); toast(`Plan korrigiert: Station ${old.map(o => o.nums.join('/')).join(', ')} ist jetzt Schild 214, denn 302 ist dort eine alte Nummer. Die zwei Hürden daneben sind weg.`); }
   }
   function create(o) {
     const w = o.w, h = o.h;
-    open({ sport, ...(o.ways && o.ways.length && { ways: o.ways }), ...(sport === 'rally' && { klasse: o.klasse || klasse }), id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
+    open({ sport, ...(o.ways && o.ways.length && { ways: o.ways }), ...(o.tab && Object.keys(o.tab).length && { tab: o.tab }), ...(o.miss && o.miss.length && { miss: o.miss.map(Number) }), ...(o.need && o.need.length && { need: o.need }), ...(sport === 'rally' && { klasse: o.klasse || klasse }), id: Date.now().toString(36), name: o.name || 'Neuer Plan', w, h, img: o.img || null, obs: o.obs || [], place: { W: w, H: h, s: 1, dx: 0, dy: 0, r: 0, ...o.place } }); save();
   }
   $('title').onchange = e => { C.name = e.target.value.trim() || 'Plan'; e.target.value = C.name; save(); };
 
   /* ---------- Ansichten ---------- */
   function go(v) {
     view = v; for (const m of document.querySelectorAll('main')) m.hidden = m.id !== 'v-' + v;
-    const inPlan = ['plan', 'field', '3d', 'ar'].includes(v); $('tabs').hidden = !inPlan; $('title').hidden = !inPlan; if (!inPlan) $('undo').hidden = true;
+    const inPlan = ['plan', 'field', '3d', 'ar'].includes(v); $('tabs').hidden = !inPlan; $('title').hidden = !inPlan; document.querySelector('header').hidden = v === 'check'; if (!inPlan) $('undo').hidden = true; else if (undo.length) $('undo').hidden = false;
     for (const b of $('tabs').children) b.toggleAttribute('aria-current', b.dataset.v === v);
     if (end3d) { end3d(); end3d = null; } if (v === 'start') list(); render();
   }
   $('tabs').onclick = e => { if (e.target.dataset.v) go(e.target.dataset.v); };
   $('home').onclick = () => { C = null; go('start'); };
   function render() {
-    if (view === 'plan') drawPlan(); if (view === 'field') drawField(); if (view === 'frame') drawFrame();
+    if (view === 'plan') drawPlan(); if (view === 'field') drawField(); if (view === 'check') drawStep(); if (view === 'frame') drawFrame();
     if (view === '3d') end3d = AR.preview(freshCanvas(), placed().concat(lines()), C.place.W, C.place.H);
     if (view === 'ar') { AR.warm(); $('wegeL').hidden = !(C.ways && C.ways.length); $('wege').checked = !!arset().wege; apple(); }
   }
@@ -165,14 +165,29 @@
     $('busyText').textContent = 'Foto wird gelesen, das kann bis zu einer Minute dauern …'; await new Promise(r => setTimeout(r, 60));
     try { await fotoLeser(); await RallyFoto.ready(); const z = RallyFoto.photo(src.data, q, size); if (!z) return null; if (!q) { quad = z.q; $('fw').value = z.f.w; $('fh').value = z.f.h; $('frameGo').textContent = 'Schilder erkennen'; } 
       // Flach und sauber (Scan, Bildschirmfoto): wie einen Ausdruck lesen. Zerknittert oder schattig: wie ein Foto. Der bessere Durchgang zählt
-      const px = z.q ? Math.hypot(z.q[1][0] - z.q[0][0], z.q[1][1] - z.q[0][1]) / z.f.w / src.k : 99, vote = !z.world && Object.values(z.t).some(a => a.text), rows = Object.values(z.t).some(a => a.rows), go = photo => RallyFoto.run(z.im, { f: z.f, table: { ...z.t }, world: z.world, photo, ...(!photo && vote && { soft: 1 }) }), val = r => r ? r.obs.filter(o => o.nums.length).length - r.obs.filter(o => o.check).length * .5 - r.miss.length * .5 : -1; let r = vote ? null : go(!rows); if (vote) { r = RallyFoto.unite([go(true), go(false)], px > 30); } else if (Object.keys(z.t).length > 4 && val(r) < Object.keys(z.t).length * .6) { const s = go(rows); if (val(s) > val(r)) r = s; } if (r && px < (r.obs.length ? 25 : 40)) r.tiny = Math.round(px * z.f.w / 10) * 10; return r; } catch (e) { console.error(e); return null; }
+      const px = z.q ? Math.hypot(z.q[1][0] - z.q[0][0], z.q[1][1] - z.q[0][1]) / z.f.w / src.k : 99, vote = !z.world && Object.values(z.t).some(a => a.text), rows = Object.values(z.t).some(a => a.rows), go = photo => RallyFoto.run(z.im, { f: z.f, table: { ...z.t }, world: z.world, photo, ...(!photo && vote && { soft: 1 }) }), val = r => r ? r.obs.filter(o => o.nums.length).length - r.obs.filter(o => o.check).length * .5 - r.miss.length * .5 : -1; let r = vote ? null : go(!rows); if (vote) { r = RallyFoto.unite([go(true), go(false)], px > 30); } else if (Object.keys(z.t).length > 4 && val(r) < Object.keys(z.t).length * .6) { const s = go(rows); if (val(s) > val(r)) r = s; } if (r && px < (r.obs.length ? 25 : 40)) r.tiny = Math.round(px * z.f.w / 10) * 10; if (r) r.tab = hints(r, z); return r; } catch (e) { console.error(e); return null; }
+  }
+  // Für jede unsichere oder fehlende Station: was die Tabelle sagt, was sonst noch passt und die Tabellenzeile als kleines Bild
+  function hints(r, z) {
+    const out = {}, im = z.im, T = {}, need = new Set([...r.miss, ...r.obs.filter(o => o.check).flatMap(o => o.nums)].map(Number)), now = k => k.code === '3-302' && k.add ? { ...k, code: '2-214' } : k.old ? { ...k, code: k.old } : k; let cv = null;
+    for (const [n, c] of Object.entries(z.t)) { const k = RallyFoto.key(c.c, z.world); if (k) T[n] = { ...k, d: c.d, old: c.old, box: c.box, near: (c.near || []).map(v => RallyFoto.key(v, z.world)).filter(Boolean) }; }
+    // Zeilen ohne eigene Lage: aus den Nachbarzeilen derselben Spalte
+    const B = Object.entries(T).filter(([, k]) => k.box).map(([n, k]) => [+n, k.box]), G = B.flatMap(([n, b]) => B.filter(([m, c]) => m === n + 1 && Math.abs(c.x - b.x) < b.K * .4).map(([, c]) => c.y - b.y)).sort((a, b) => a - b), gap = G[G.length >> 1], lo = Math.min(...B.map(([, b]) => b.y)), hi = Math.max(...B.map(([, b]) => b.y));
+    if (gap) for (const [n, k] of Object.entries(T)) if (!k.box) for (const [m, b] of [...B].sort((p, q) => Math.abs(p[0] - n) - Math.abs(q[0] - n))) { const y = b.y + (n - m) * gap; if (y > lo - gap * .4 && y < hi + gap * .4) { k.box = { ...b, y, w: 3.6 }; break; } }
+    for (const [n, k] of Object.entries(T)) {
+      if (!need.has(+n)) continue; const me = now(k), near = []; for (const q of (k.near || []).map(now)) if ((q.code !== me.code || q.add !== me.add) && !near.some(o => o.code === q.code && o.add === q.add)) near.push({ code: q.code, ...(q.add && { add: q.add }) });
+      const t = out[n] = { code: me.code, ...(me.add && { add: me.add }), sure: k.d >= RallyFoto.CUT, near: near.slice(0, 2) }, b = k.box; if (!b) continue;
+      if (!cv) { cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; cv.getContext('2d').putImageData(new ImageData(im.data, im.width, im.height), 0, 0); }
+      const c = document.createElement('canvas'), x = c.getContext('2d'), w = Math.min(5.4, b.w + 1.15) * b.K, h = .5 * b.K, q = 640 / w; c.width = 640; c.height = Math.round(h * q); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(q, q); x.translate(1.1 * b.K, .07 * b.K); x.rotate(-Math.atan(b.a)); x.translate(-b.x, -b.y); x.drawImage(cv, 0, 0); t.pic = c.toDataURL('image/jpeg', .6);
+    }
+    return out;
   }
   function signs(r, note) {        // gelesener Rally-Plan
     const cv = document.createElement('canvas'); cv.width = r.F.width; cv.height = r.F.height; cv.getContext('2d').putImageData(new ImageData(r.F.data, cv.width, cv.height), 0, 0);
-    create({ w: r.f.w, h: r.f.h, img: cv.toDataURL('image/jpeg', .72), obs: r.obs, ways: r.ways, name: src.name, ...(r.obs.length && { klasse: r.klasse === 'F' ? 'F' : 'V' }) }); src.id = C.id; render();
+    create({ w: r.f.w, h: r.f.h, img: cv.toDataURL('image/jpeg', .72), obs: r.obs, ways: r.ways, name: src.name, tab: r.tab, miss: r.miss, need: r.need, ...(r.obs.length && { klasse: r.klasse === 'F' ? 'F' : 'V' }) }); src.id = C.id; render();
     const n = r.obs.filter(o => o.nums.length).length, c = r.obs.filter(o => o.check).length, m = r.miss, lack = ['start', 'ziel'].filter(k => !r.obs.some(o => o.code === k || o.code === k + 'r')).map(k => k === 'start' ? 'Start' : 'Ziel');
     const num2 = (k, a, b) => { const z = r.obs.filter(o => o.type === k).length; return z ? [`${z} ${z > 1 ? b : a}`] : []; }, gear = [...num2('sprung', 'Hürde', 'Hürden'), ...num2('pylone', 'Pylone', 'Pylonen'), ...num2('kegel', 'große Pylone', 'große Pylonen'), ...num2('schale', 'Napf', 'Näpfe'), ...num2('linie', 'Bodenlinie', 'Bodenlinien'), ...num2('kreis', 'Kreis', 'Kreise')].join(', ');
-    toast((note ? note + ' ' : '') + (n ? `${n} Schilder erkannt${r.klasse === 'F' ? ' (FCI)' : ''}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + ((r.hard || r.good < .6) && r.klasse !== 'F' && src.pdf ? ' Achtung: Die Schildnummern sind in diesem Plan schwer zu lesen, vergleiche bitte jede Station mit deinem Plan.' : '') + (gear ? ` Dazu ${gear}.` : '') + (r.obs.some(o => o.code === 'startr') ? ' Start rechts geführt (R).' : '') + (c ? ` ${c} ${c > 1 ? "Schilder" : "Schild"} bitte prüfen (gelb).` : '') + (r.tiny ? ` Achtung, das Foto ist sehr klein: Das Feld ist nur etwa ${r.tiny} Bildpunkte breit. Viele Schilder können an der falschen Stelle stehen. Nimm wenn möglich das PDF oder das Originalfoto, beim Verschicken werden Fotos oft verkleinert.` : r.small ? ' Das Bild ist klein oder unscharf. Mit dem PDF oder dem Bild in voller Größe wird es genauer.' : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (r.old ? ` Der Plan nutzt alte Schildnummern: ${r.old.map(([n, a, b]) => `Station ${n} ist jetzt ${b} statt ${a}`).join(', ')}.` : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') + (r.need && r.need.length ? ` Im Plan nicht gefunden: ${r.need.map(([n, g]) => `${g} für Station ${n}`).join(', ')}.` : '') : `${note ? '' : `Das Feld habe ich gefunden (${de(r.f.w)} × ${de(r.f.h)} m), aber k`}${note ? 'K' : ''}eine Schilder gelesen. ${r.tiny ? `Das Foto ist zu klein: Das Feld ist darauf nur etwa ${r.tiny} Bildpunkte breit. Nimm wenn möglich das PDF oder das Originalfoto, beim Verschicken werden Fotos oft verkleinert. ` : ''}Ist die Tabelle mit Station und Schildnummer ganz auf dem Bild und scharf? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.`));
+    toast((note ? note + ' ' : '') + (n ? `${n} Schilder erkannt${r.klasse === 'F' ? ' (FCI)' : ''}, Feld ${de(r.f.w)} × ${de(r.f.h)} m.` + ((r.hard || r.good < .6) && r.klasse !== 'F' && src.pdf ? ' Achtung: Die Schildnummern sind in diesem Plan schwer zu lesen, vergleiche bitte jede Station mit deinem Plan.' : '') + (gear ? ` Dazu ${gear}.` : '') + (r.obs.some(o => o.code === 'startr') ? ' Start rechts geführt (R).' : '') + (c ? ` ${c} ${c > 1 ? "Schilder sind" : "Schild ist"} unsicher (gelb). Tippe unten auf „Prüfen“, dann gehen wir sie der Reihe nach durch.` : '') + (r.tiny ? ` Achtung, das Foto ist sehr klein: Das Feld ist nur etwa ${r.tiny} Bildpunkte breit. Viele Schilder können an der falschen Stelle stehen. Nimm wenn möglich das PDF oder das Originalfoto, beim Verschicken werden Fotos oft verkleinert.` : r.small ? ' Das Bild ist klein oder unscharf. Mit dem PDF oder dem Bild in voller Größe wird es genauer.' : '') + (r.guess ? ' Die Blickrichtung ist bei diesem Plan geschätzt, bitte prüfen.' : '') + (r.old ? ` Der Plan nutzt alte Schildnummern: ${r.old.map(([n, a, b]) => `Station ${n} ist jetzt ${b} statt ${a}`).join(', ')}.` : '') + (m.length || lack.length ? ` Bitte ergänzen: ${[...lack, ...m.map(k => 'Station ' + k)].join(', ')}.` : ' Wirf trotzdem einen Blick darauf.') + (r.need && r.need.length ? ` Im Plan nicht gefunden: ${r.need.map(([n, g]) => `${g} für Station ${n}`).join(', ')}.` : '') : `${note ? '' : `Das Feld habe ich gefunden (${de(r.f.w)} × ${de(r.f.h)} m), aber k`}${note ? 'K' : ''}eine Schilder gelesen. ${r.tiny ? `Das Foto ist zu klein: Das Feld ist darauf nur etwa ${r.tiny} Bildpunkte breit. Nimm wenn möglich das PDF oder das Originalfoto, beim Verschicken werden Fotos oft verkleinert. ` : ''}Ist die Tabelle mit Station und Schildnummer ganz auf dem Bild und scharf? Sonst liegt der Plan als Vorlage da und du setzt die Schilder selbst.`));
   }
   function recognize(w, h, note) {
     if (sport === 'rally') { const q = RallyRead.straighten(src.data, quad, w, h); signs(RallyRead.run(q.im, { f: q.f }), note); return; }
@@ -220,7 +235,7 @@
   function sign(o, on, k, lim) {
     const col = on ? '#e0106a' : o.check ? '#a86400' : '#0068d6', g = el('g', { transform: `translate(${o.x} ${o.y}) rotate(${o.rot / deg})` }), G = el('g', {}, g);
     const put = (t, x, y) => { if (TYPES[t].flat) g.append(t === 'kreis' ? el('circle', { r: 1, fill: 'none', stroke: on ? col : '#e4002b', 'stroke-width': .1 }) : el('path', { d: `M${-o.len / 2 || -.7} 0H${o.len / 2 || .7}`, stroke: on ? col : '#e4002b', 'stroke-width': .12, 'stroke-linecap': 'round' })); else if (t === 'sprung') g.append(el('path', { d: `M${x} ${y - .6}V${y + .6}M${x - .3} ${y - .6}h.6M${x - .3} ${y + .6}h.6`, fill: 'none', stroke: col, 'stroke-width': .13, 'stroke-linecap': 'round' })); else g.append(el('circle', { cx: x, cy: y, r: t === 'kegel' ? .28 : .2, fill: t === 'schale' ? '#ffc928' : '#f0501a', stroke: col, 'stroke-width': .06 })); };
-    if (o.type !== 'schild') { put(o.type, 0, 0); if (o.auto) return G; g.append(o.type === 'linie' ? el('rect', { x: -(o.len || 1.4) / 2, y: -.5, width: o.len || 1.4, height: 1, fill: 'transparent' }) : el('circle', { r: 1, fill: 'transparent' })); return G; }
+    if (o.type !== 'schild') { put(o.type, 0, 0); if (on) g.append(el('circle', { r: 1.1, fill: 'none', stroke: col, 'stroke-width': .06, 'stroke-dasharray': '.25 .2' })); if (o.auto) return G; g.append(o.type === 'linie' ? el('rect', { x: -(o.len || 1.4) / 2, y: -.5, width: o.len || 1.4, height: 1, fill: 'transparent' }) : el('circle', { r: 1, fill: 'transparent' })); return G; }
     for (const [t, x, y] of Rally.kit(o)) put(t, x, y);
     g.append(el('rect', { x: -.16, y: -.5, width: .32, height: 1, rx: .08, fill: col }), el('path', { d: 'M-1.3 0h.75m-.28-.28l.32.28-.32.28', fill: 'none', stroke: col, 'stroke-width': .13, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), el('circle', { r: 1.1, fill: 'transparent' }));
     const s = Rally.get(o), N = o.nums.map(String), c = Math.cos(o.rot), q = Math.sin(o.rot), text = s.short, z = s.set && o.add ? 'Z' + o.add : '', f = 1.15 * k, A = N.map(n => Math.max(1.3, .4 + n.length * .62) * k), gap = .14 * k, a = A.reduce((m, v) => m + v, 0) + gap * Math.max(0, N.length - 1), b = (.5 + text.length * .58) * k, e = z ? 1.75 * k : 0, w = a + b + e, h = 1.45 * k, y = o.y + c * (.75 + h / 2) + Math.abs(q) * .1, x = Math.min(lim + 1 - w / 2, Math.max(w / 2 - 1, o.x - q * (.75 + w / 2)));
@@ -267,12 +282,13 @@
   }
   function rallyPanel(P, o, edit) {
     const hint = (t, c = 'hint') => { const p = document.createElement('p'); p.className = c; p.textContent = t; return p; };
+    if (drop) { P.replaceChildren(hint(`Tippe im Plan auf die Stelle für: ${GEAR[drop]}${drop === 'schale' ? ' mit Haube' : ''}.`, 'ask'), btn('Abbrechen', () => { drop = null; drawPlan(); })); return; }
     if (!o) {
       const st = stations(C.obs).filter(x => Rally.get(x).set), wrong = st.filter(x => (Rally.get(x).set === 'fci') !== (C.klasse === 'F')).map(x => Rally.get(x).short), used = C.obs.flatMap(x => x.nums), max = Math.max(0, ...used), miss = []; for (let i = 1; i <= max; i++) if (!used.includes(i)) miss.push(i);
       const c = document.createElement('select'); c.setAttribute('aria-label', 'Regelwerk'); c.append(...[['V', 'Schilder VDH'], ['F', 'Schilder FCI international']].map(([k, t]) => new Option(t, k, false, k === (C.klasse === 'F' ? 'F' : 'V')))); c.onchange = () => { C.klasse = klasse = c.value; localStorage.setItem('parcours-klasse', klasse); save(); drawPlan(); };
       const plus = st.filter(x => Rally.get(x).add && !x.add).map(x => x.nums.join('/') || Rally.get(x).short);
-      const bad = [plus.length && `Zusatzschild fehlt bei Station ${plus.join(', ')}. Tippe das Schild an und wähle es aus.`, miss.length && `Es fehlt: ${miss.join(', ')}.`, wrong.length && `Aus dem anderen Regelwerk: ${wrong.join(', ')}.`, ...close(C.obs).slice(0, 3).map(t => 'Abstand: ' + t + '.')].filter(Boolean);
-      P.replaceChildren(row(c), hint(st.length ? `${st.reduce((m, x) => m + Math.max(1, x.nums.length), 0)} Stationen. Feld ${de(C.w)} × ${de(C.h)} m.` : 'Noch keine Schilder. Beginne mit Start.'), ...(bad.length ? [hint(bad.join(' '), 'warn')] : []), ...(src && C.id === src.id ? [btn('Feldgröße stimmt nicht', () => go('frame'))] : []), row(btn('Schild hinzufügen', () => choose(addSign)), btn('Weiter zum Platz', () => go('field'), 'btn'))); return;
+      const bad = [plus.length && `Zusatzschild fehlt bei Station ${plus.join(', ')}. Tippe das Schild an und wähle es aus.`, miss.length && !doubts().length && `Es fehlt: ${miss.join(', ')}.`, wrong.length && `Aus dem anderen Regelwerk: ${wrong.join(', ')}.`, ...close(C.obs).slice(0, 3).map(t => 'Abstand: ' + t + '.')].filter(Boolean);
+      const many = doubts().length; P.replaceChildren(...(many ? checkBtn() : []), hint('Hinzufügen', 'cap'), gearBar(), hint(st.length ? `${st.reduce((m, x) => m + Math.max(1, x.nums.length), 0)} Stationen. Feld ${de(C.w)} × ${de(C.h)} m.` : 'Noch keine Schilder. Beginne mit Start.'), ...(bad.length ? [hint(bad.join(' '), 'warn')] : []), ...(src && C.id === src.id ? [btn('Feldgröße stimmt nicht', () => go('frame'))] : []), ...(C.need && C.need.length ? [hint('Laut Tabelle gehört noch dazu, im Plan aber nicht gefunden: ' + C.need.map(([n, g]) => `${g} für Station ${n}`).join(', ') + '.')] : []), row(...(many ? [] : checkBtn()), btn('Weiter zum Platz', () => go('field'), many ? '' : 'btn')), row(c)); return;
     }
     const turn = d => edit(() => { o.rot += d * deg; }), kids = [], S = o.type === 'schild' && Rally.get(o);
     if (S) {
@@ -284,7 +300,99 @@
     if (Rally.kit(o).length) kids.push(row(btn('Hund ' + (o.side === 1 ? 'rechts' : 'links'), edit(() => { o.side = o.side === 1 ? -1 : 1; })), btn('Geräte einzeln verschieben', edit(() => { const c = Math.cos(o.rot), n = Math.sin(o.rot); for (const [t, x, y] of Rally.kit(o)) C.obs.push({ type: t, nums: [], x: o.x + x * c - y * n, y: o.y + x * n + y * c, rot: o.rot }); o.bare = true; }))));
     if (o.type === 'linie') { const L = o.len || 1.4, by = d => edit(() => { o.len = Math.min(15, Math.max(.5, Math.round((L + d) * 10) / 10)); }); kids.push(row(btn('Kürzer', by(-.5)), hint(`${de(L)} m`), btn('Länger', by(.5)))); }
     if (S && Rally.MARKED.includes(o.code)) kids.push(row(btn(o.nomark ? 'Bodenlinien einschalten' : 'Bodenlinien ausschalten', edit(() => { if (o.nomark) delete o.nomark; else o.nomark = true; }))));
-    kids.push(row(btn('Löschen', () => { mark(); C.obs.splice(sel, 1); sel = -1; save(); drawPlan(); }, 'del'), btn('Schild hinzufügen', () => choose(addSign)), btn('Fertig', () => { sel = -1; drawPlan(); }, 'btn'))); P.replaceChildren(...kids);
+    kids.push(row(btn('Löschen', () => { mark(); C.obs.splice(sel, 1); sel = -1; save(); drawPlan(); }, 'del'), S ? btn('Neues Schild', () => choose(addSign)) : btn('Noch eins', () => { drop = o.type; sel = -1; drawPlan(); }), btn('Fertig', () => { sel = -1; drawPlan(); }, 'btn'))); P.replaceChildren(...kids);
+  }
+
+  /* ---------- Geräte schnell setzen ---------- */
+  const GEAR = { sprung: 'Hürde', pylone: 'Pylone', kegel: 'Große Pylone', schale: 'Napf', linie: 'Linie' }; let drop = null;
+  const ICON = { schild: 'M4 7h24v18H4ZM9 13h8M9 18h14', sprung: 'M5 5v22M27 5v22M2 27h6M24 27h6M5 11h22M5 17h22', pylone: 'M16 8l5 16H11ZM8 24h16', kegel: 'M16 3l8 23H8ZM4 26h24M12 15h8', schale: 'M4 22h24M7 22a9 9 0 0 1 18 0M16 13v-3M8 26h16', linie: 'M4 26L28 6' };
+  function gearBar() {
+    const d = document.createElement('div'); d.className = 'gear'; d.setAttribute('role', 'group'); d.setAttribute('aria-label', 'Hinzufügen');
+    for (const [t, n] of [['schild', 'Schild'], ...Object.entries(GEAR)]) { const b = btn('', () => { if (t === 'schild') { choose(addSign); return; } drop = t; sel = -1; $('toast').hidden = true; drawPlan(); }), s = el('svg', { viewBox: '0 0 32 32', 'aria-hidden': true }, el('path', { d: ICON[t], fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); b.append(s, n); b.setAttribute('aria-label', n + ' hinzufügen'); d.append(b); } return d;
+  }
+  // Gerät genau dorthin, wo getippt wurde, gedreht wie das nächste Schild. Danach nah heran, damit man es fein schieben kann
+  function place(p) {
+    const n = C.obs.filter(o => o.type === 'schild').sort((a, b) => Math.hypot(a.x - p[0], a.y - p[1]) - Math.hypot(b.x - p[0], b.y - p[1]))[0]; mark();
+    C.obs.push({ type: drop, nums: [], x: Math.min(C.w, Math.max(0, p[0])), y: Math.min(C.h, Math.max(0, p[1])), rot: n ? n.rot : 0 }); sel = C.obs.length - 1; drop = null; if (vb[2] > 12) { const r = 12 / vb[2]; vb = [p[0] - 6, p[1] - vb[3] * r / 2, 12, vb[3] * r]; } save(); drawPlan();
+  }
+
+  /* ---------- Unsichere Stellen der Reihe nach prüfen ---------- */
+  // Ein Schritt je Station: gelbes Schild (o), oder etwas, das fehlt (dann legt der erste Tipper im Bild die Stelle fest)
+  let steps = [], cur = 0, cv = null;
+  function doubts(all) {
+    if (!rally() || !C.obs.length) return []; const l = C.obs.filter(o => o.type === 'schild' && (o.check || all && (o.nums.length || /^(start|ziel)/.test(o.code)))).map(o => ({ n: rank(o), o })), used = C.obs.flatMap(o => o.nums), max = Math.max(0, ...used, ...(C.miss || [])), gone = C.gone || [];
+    for (let n = 1; n <= max; n++) if (!used.includes(n) && !gone.includes(n)) l.push({ n, add: { type: 'schild', nums: [n] } });
+    for (const [k, n] of [['start', -1], ['ziel', 9e3]]) if (!gone.includes(k) && !C.obs.some(o => o.code === k || k === 'start' && /^start/.test(o.code))) l.push({ n, add: { type: 'schild', code: k, nums: [] } });
+    return l.sort((a, b) => a.n - b.n);
+  }
+  function checkBtn() {
+    const n = doubts().length; if (n) return [btn(n > 1 ? `${n} unsichere Stellen prüfen` : 'Eine unsichere Stelle prüfen', () => check(), 'btn big')];
+    return C.img && C.obs.length ? [btn('Alle Schilder durchgehen', () => check(true))] : [];
+  }
+  function check(all) { steps = doubts(all); if (!steps.length) return; cur = 0; cv = null; sel = -1; drop = null; mark(); $('toast').hidden = true; go('check'); }
+  const spot = s => s.o || s.add, set = s => !!s.o || s.set;
+  // Ausschnitt: nah an die Stelle, bei zwei möglichen Stellen so, dass beide zu sehen sind. Fehlt das Schild, zwischen seine Nachbarn
+  function look(s, whole) {
+    const b = $('chkSvg').getBoundingClientRect(), k = (b.height || 300) / (b.width || 390), P = []; let w = 6.5;
+    if (whole) { w = Math.max(C.w + 1, (C.h + 1) / k); cv = [C.w / 2 - w / 2, C.h / 2 - w * k / 2, w, w * k]; return; }
+    if (set(s)) P.push([spot(s).x, spot(s).y], ...(s.o && s.o.at || [])); else { const st = stations(C.obs), q = st.filter(o => rank(o) < s.n).pop(), z = st.find(o => rank(o) > s.n); if (q) P.push([q.x, q.y]); if (z) P.push([z.x, z.y]); w = 9; if (!P.length) { look(s, true); return; } }
+    const X = P.map(p => p[0]), Y = P.map(p => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y); w = Math.max(w, x1 - x0 + 4, (y1 - y0 + 4) / k); cv = [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w * k / 2, w, w * k];
+  }
+  const nameOf = s => s.n === -1 ? 'Start' : s.n === 9e3 ? 'Ziel' : spot(s).nums.length ? 'Station ' + spot(s).nums.join(' und ') : spot(s).zu ? 'Zusatzschild bei Station ' + [].concat(spot(s).zu).join(' und ') : 'Schild ohne Station';
+  function drawView() {
+    const svg = $('chkSvg'), s = steps[cur], o = spot(s), u = cv[2] / 100, kids = []; svg.setAttribute('viewBox', cv.join(' '));
+    let im = svg.querySelector('image'); if (C.img) { if (!im || im.dataset.id !== C.id) { im = el('image', { href: C.img, width: C.w, height: C.h, preserveAspectRatio: 'none' }); im.dataset.id = C.id; } } else im = null;
+    const frame = (q, col, wd, dash) => el('g', { transform: `translate(${q.x} ${q.y}) rotate(${q.rot / deg})`, fill: 'none', stroke: col, 'stroke-width': wd, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...(dash && { 'stroke-dasharray': `${u * 1.6} ${u * 1.6}` }) }, el('rect', { x: -.6, y: -.75, width: 1.2, height: 1.5, rx: .12 }), el('path', { d: `M.75 0h${.75}m-.32-.32l.32.32-.32.32` }));
+    const pill = (x, y, t, col, f) => [el('rect', { x: x - f * (.5 + t.length * .3), y: y - f * .75, width: f * (1 + t.length * .6), height: f * 1.5, rx: f * .75, fill: col }), Object.assign(el('text', { x, y: y + f * .36, 'font-size': f, 'text-anchor': 'middle', fill: '#fff' }), { textContent: t })];
+    // schon vergebene Stationen grau, damit man sieht, was noch frei ist
+    for (const q of C.obs) if (q !== o && q.type === 'schild' && (q.nums.length || /^(start|ziel)/.test(q.code))) kids.push(frame(q, '#5d6b7c', u * .35), ...pill(q.x, q.y - .75 - u * 2.4, q.nums.join('/') || (q.code === 'ziel' ? 'Z' : 'S'), '#5d6b7c', u * 2.8));
+    if (s.o && s.o.at) s.o.at.forEach(([x, y, rot], i) => kids.push(frame({ x, y, rot }, '#a86400', u * .6, true), ...pill(x, y - .75 - u * 3, 'BC'[i] || 'D', '#a86400', u * 4)));
+    if (set(s)) kids.push(frame(o, '#fff', u * 1.7), frame(o, '#0068d6', u * .9), ...pill(o.x, o.y - .75 - u * 3, o.nums.join('/') || (s.n === -1 ? 'Start' : s.n === 9e3 ? 'Ziel' : Rally.get(o).short), '#0068d6', u * 4));
+    svg.replaceChildren(el('rect', { width: C.w, height: C.h, fill: '#fff' }), ...(im ? [im] : []), ...kids);
+  }
+  const alike = (a, b) => a.code === b.code && (a.add || '') === (b.add || '');
+  function drawStep() {
+    const s = steps[cur], o = spot(s), t = (o.nums.length && C.tab && C.tab[o.nums[0]]) || null, P = $('chkPanel'), txt = (x, c) => { const p = document.createElement('p'); p.className = c; p.textContent = x; return p; }, sign = s.n !== -1 && s.n !== 9e3;
+    if (!cv) look(s); if (s.add && sign && !o.code && t) { o.code = t.code; if (t.add) o.add = t.add; }
+    // Vorschläge: das Gelesene zuerst, dann was fast genauso gut passt
+    if (sign && !s.opts) { s.opts = []; for (const q of [o.code && { code: o.code, ...(o.add && { add: o.add }) }, t && { code: t.code, ...(t.add && { add: t.add }) }, ...(t && !t.sure && t.near || [])]) if (q && Rally.SIGNS[q.code] && !s.opts.some(a => alike(a, q))) s.opts.push(q); s.opts = s.opts.slice(0, 2); }
+    const two = sign && s.opts.length > 1, wo = !set(s) ? (o.code || !sign ? `Tippe oben auf die Stelle, an der ${sign ? 'das Schild' : s.n === -1 ? 'der Start' : 'das Ziel'} steht.` : 'Diese Station konnte ich nicht lesen. Gib die Schildnummer ein und tippe oben auf die Stelle.') : sign && Rally.get(o).add && !o.add ? `Das müsste ${Rally.get(o).short} sein. Welches Zusatzschild steht dabei?` : s.o && s.o.at ? 'Ich schwanke zwischen zwei Stellen. Tippe oben auf die richtige.' : two ? 'Ich schwanke zwischen zwei Schildern. Tippe auf das richtige.' : `${sign && !s.own ? `Das müsste ${Rally.get(o).short}${o.add || ''} sein. ` : ''}Liegt der blaue Rahmen richtig?`, kids = [];
+    $('chkT').textContent = nameOf(s); $('chkN').textContent = `${cur + 1} von ${steps.length}`; $('chkBar').style.width = `${(cur + 1) / steps.length * 100}%`; kids.push(txt(wo, 'ask'));
+    if (t && t.pic) { const i = new Image(); i.src = t.pic; i.alt = 'Zeile aus der Tabelle auf deinem Foto'; i.className = 'zeile'; kids.push(i); }
+    const put = q => { s.own = true; delete o.add; delete o.bare; o.code = q.code; if (q.add) o.add = q.add; if (!s.opts.some(a => alike(a, q))) s.opts = [q, ...s.opts].slice(0, 2); drawStep(); }, card = q => { const b = btn('', () => put(q), 'card'); b.setAttribute('aria-pressed', alike(q, o)); b.setAttribute('aria-label', `${Rally.get(q).short}${q.add || ''} ${Rally.get(q).name}`); b.append(Rally.face(q, 300), Object.assign(document.createElement('span'), { textContent: Rally.get(q).short + (q.add || '') })); return b; };
+    if (sign) {
+      const g = document.createElement('div'); g.className = 'cards'; g.append(...s.opts.map(card)); const other = btn(s.opts.length ? 'Anderes Schild' : 'Alle Schilder zeigen', () => choose(q => { if (q.type === 'schild') put({ code: q.code, ...(Rally.get(q).add && { add: 'a' }) }); }), 'card'); g.append(other);
+      if (!s.opts.length) { const i = document.createElement('input'), h = document.createElement('div'); i.inputMode = 'numeric'; i.placeholder = 'Schildnummer, zum Beispiel 207'; i.setAttribute('aria-label', 'Schildnummer'); h.className = 'cards'; i.oninput = () => { const v = i.value.replace(/\D/g, '').replace(/^0+/, ''); h.replaceChildren(...(v ? Rally.signs(C.klasse === 'F').filter(q => q.set && q.short.replace(/\D/g, '').startsWith(v)).slice(0, 3).map(q => card({ code: q.code, ...(q.add && { add: 'a' }) })) : [])); }; kids.push(i, h); }
+      kids.push(g); if (o.code && Rally.get(o).add) { const a = document.createElement('div'); a.className = 'adds'; a.setAttribute('role', 'group'); a.setAttribute('aria-label', 'Zusatzschild'); a.append(...Object.entries(Rally.ADD).map(([k, v]) => { const b = btn(`${k}  ${v}`, () => put({ code: o.code, add: k })); b.setAttribute('aria-pressed', k === o.add); return b; })); if (o.add) kids.push(a); else kids.splice(1, 0, a); }
+    }
+    const turn = d => () => { o.rot += d * deg; drawView(); }; if (set(s)) kids.push(row(btn('↺ 15°', turn(-15)), btn('15° ↻', turn(15)), btn('90° ↻', turn(90))));
+    kids.push(row(btn('Gibt es im Plan nicht', () => { if (s.o) C.obs.splice(C.obs.indexOf(s.o), 1); C.gone = [...(C.gone || []), ...(o.nums.length ? o.nums : [o.code])]; steps.splice(cur, 1); save(); next(0); }, 'del')));
+    P.replaceChildren(...kids); P.scrollTop = 0; $('chkBack').textContent = cur ? 'Zurück' : 'Beenden'; $('chkOk').disabled = !set(s) || !o.code || !!(Rally.get(o).add && !o.add); drawView();
+  }
+  function next(d) { cur += d; cv = null; save(); if (cur < 0 || cur >= steps.length) { const n = doubts().length; go('plan'); if (cur >= steps.length) toast(n ? `Noch offen: ${n}. Du kannst jederzeit weitermachen.` : 'Alle Schilder geprüft. Schau jetzt noch, ob alle Hürden, Pylonen und Näpfe da sind.'); return; } drawStep(); }
+  $('chkBack').onclick = () => next(-1); $('chkSkip').onclick = () => next(1);
+  $('chkOk').onclick = () => { const s = steps[cur], o = spot(s); if (s.add) { C.obs.push(o); s.o = o; delete s.add; } delete o.check; delete o.at; save(); next(1); };
+  $('chkAll').onclick = () => { const s = steps[cur]; if (cv[2] >= C.w) look(s); else look(s, true); drawView(); };
+  { const s = $('chkSvg'), p = new Map(); let a = null, zoomAt = (f, x, y) => { const w = Math.min(Math.max(C.w, C.h) * 2.5, Math.max(3, cv[2] * f)), r = w / cv[2]; cv = [x - (x - cv[0]) * r, y - (y - cv[1]) * r, w, cv[3] * r]; };
+    s.onpointerdown = e => { s.setPointerCapture(e.pointerId); p.set(e.pointerId, [e.clientX, e.clientY]); const q = at(s, e), o = spot(steps[cur]); a = p.size === 2 ? { two: true, l: [...p.values()].map(v => [...v]) } : p.size === 1 ? { q, start: [e.clientX, e.clientY], o: [o.x, o.y] } : null; };
+    s.onpointermove = e => {
+      if (!p.has(e.pointerId) || !a) return; p.set(e.pointerId, [e.clientX, e.clientY]); const z = s.getScreenCTM().a, st = steps[cur], o = spot(st);
+      if (a.two) { const l = [...p.values()], d = m => Math.max(20, Math.hypot(m[0][0] - m[1][0], m[0][1] - m[1][1])), c = m => [(m[0][0] + m[1][0]) / 2, (m[0][1] + m[1][1]) / 2], b = c(l), v = c(a.l), r = s.getBoundingClientRect(); cv[0] -= (b[0] - v[0]) / z; cv[1] -= (b[1] - v[1]) / z; zoomAt(d(a.l) / d(l), cv[0] + (b[0] - r.left) / z, cv[1] + (b[1] - r.top) / z); a.l = l.map(v => [...v]); drawView(); return; }
+      const dx = (e.clientX - a.start[0]) / z, dy = (e.clientY - a.start[1]) / z; if (!a.moved && Math.hypot(e.clientX - a.start[0], e.clientY - a.start[1]) < 7) return; a.moved = true;
+      if (set(st)) { o.x = Math.min(C.w, Math.max(0, a.o[0] + dx)); o.y = Math.min(C.h, Math.max(0, a.o[1] + dy)); } else { cv[0] -= dx; cv[1] -= dy; a.start = [e.clientX, e.clientY]; } drawView();
+    };
+    s.onpointerup = s.onpointercancel = e => {
+      p.delete(e.pointerId); const b = a, st = steps[cur]; if (p.size) return; a = null; if (!b || b.two || b.moved || e.type === 'pointercancel') return;
+      const o = spot(st), alt = (st.o && st.o.at || []).find(c => Math.hypot(c[0] - b.q[0], c[1] - b.q[1]) < 1.3), was = set(st);      // getippt: Rahmen dorthin, bei einem der Vorschläge genau darauf
+      if (alt) { const old = [o.x, o.y, o.rot]; [o.x, o.y, o.rot] = alt; st.o.at = st.o.at.map(c => c === alt ? old : c); } else { o.x = Math.min(C.w, Math.max(0, b.q[0])); o.y = Math.min(C.h, Math.max(0, b.q[1])); }
+      if (!was) { st.set = true; const m = stations(C.obs), q = m.filter(k => rank(k) < st.n).pop(), z = m.find(k => rank(k) > st.n), f = q || o, g = z || o; o.rot = Math.round((Math.atan2(g.y - f.y, g.x - f.x) || 0) / (45 * deg)) * 45 * deg; } if (cv[2] > 9) look(st); drawStep();
+    };
+    s.onwheel = e => { e.preventDefault(); const q = at(s, e); zoomAt(1 + e.deltaY * .001, q[0], q[1]); drawView(); };
+  }
+  // Lupe: zeigt beim Schieben im Plan groß, was unter dem Finger liegt
+  function lens(o) {
+    const L = $('lupe'); L.toggleAttribute('hidden', !o); if (!o) return; const g = symbol({ ...o, nums: [], x: o.x, y: o.y }, true, .4, C.w); let im = L.querySelector('image'); if (C.img && (!im || im.dataset.id !== C.id)) { im = el('image', { href: C.img, width: C.w, height: C.h, preserveAspectRatio: 'none' }); im.dataset.id = C.id; } if (!C.img) im = null;
+    L.setAttribute('viewBox', `${o.x - 2.2} ${o.y - 2.2} 4.4 4.4`); L.replaceChildren(el('rect', { width: C.w, height: C.h, fill: '#fff' }), ...(im ? [im] : []), g);
   }
 
   /* ---------- Plan prüfen ---------- */
@@ -296,6 +404,7 @@
     if (rally()) kids.push(...(C.img && C.ways ? [] : [route(C.ways, C.obs)]), ...Rally.marks(C.obs).map(o => symbol(o, false, k, C.w)));
     const low = C.obs.map((o, i) => [o, i]).sort((a, b) => !TYPES[a[0].type].flat - !TYPES[b[0].type].flat);      // Linien und Kreise zuunterst, damit Geräte antippbar bleiben
     low.forEach(([o, i]) => { const g = symbol(o, i === sel, k, C.w); g.dataset.i = i; kids.push(g); });
+    s.classList.toggle('drop', !!drop);
     const o = C.obs[sel];
     if (o && o.type === 'tunnel') { const l = Models.line(o), c = Math.cos(o.rot), n = Math.sin(o.rot); [0, 3, 6].forEach(j => kids.push(Object.assign(el('circle', { cx: o.x + l[j][0] * c - l[j][1] * n, cy: o.y + l[j][0] * n + l[j][1] * c, r: .8 * k, fill: '#fff', stroke: '#e0106a', 'stroke-width': .2 }), { _h: j }))); }
     s.replaceChildren(...kids); panel();
@@ -306,17 +415,17 @@
       s.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { act = { kind: 'pinch', vb: [...vb], p: [...pts.values()].map(q => [...q]) }; return; }
       const p = at(s, e), g = e.target.closest('g[data-i]'), h = e.target._h;
       if (h !== undefined) { mark(); act = { kind: 'bend', j: h }; return; }
-      if (g) { sel = +g.dataset.i; const o = C.obs[sel]; act = { kind: 'move', o, d: [o.x - p[0], o.y - p[1]], start: [e.clientX, e.clientY] }; drawPlan(); return; }
+      if (g && !drop) { sel = +g.dataset.i; const o = C.obs[sel]; act = { kind: 'move', o, d: [o.x - p[0], o.y - p[1]], start: [e.clientX, e.clientY] }; drawPlan(); return; }
       act = { kind: 'pan', vb: [...vb], start: [e.clientX, e.clientY] };
     };
     s.onpointermove = e => {
       if (!pts.has(e.pointerId) || !act) return; pts.set(e.pointerId, [e.clientX, e.clientY]); const m = s.getScreenCTM(), z = m.a, p = at(s, e);
       if (act.kind === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()], [c, d] = act.p, f = Math.min(3, Math.max(.1, Math.hypot(c[0] - d[0], c[1] - d[1]) / Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])))); const w = Math.min(C.w * 1.6, Math.max(6, act.vb[2] * f)), r = w / act.vb[2]; const z0 = z * vb[2] / act.vb[2], dx = ((a[0] + b[0]) - (c[0] + d[0])) / 2 / z0, dy = ((a[1] + b[1]) - (c[1] + d[1])) / 2 / z0; vb = [act.vb[0] + act.vb[2] * (1 - r) / 2 - dx * r, act.vb[1] + act.vb[3] * (1 - r) / 2 - dy * r, w, act.vb[3] * r]; drawPlan(); }
       if (act.kind === 'pan') { vb = [act.vb[0] - (e.clientX - act.start[0]) / z, act.vb[1] - (e.clientY - act.start[1]) / z, act.vb[2], act.vb[3]]; s.setAttribute('viewBox', vb.join(' ')); if (Math.hypot(e.clientX - act.start[0], e.clientY - act.start[1]) > 6) act.moved = true; }
-      if (act.kind === 'move') { if (!act.moved) { if (Math.hypot(e.clientX - act.start[0], e.clientY - act.start[1]) < 6) return; mark(); act.moved = true; } act.o.x = p[0] + act.d[0]; act.o.y = p[1] + act.d[1]; drawPlan(); }
+      if (act.kind === 'move') { if (!act.moved) { if (Math.hypot(e.clientX - act.start[0], e.clientY - act.start[1]) < 6) return; mark(); act.moved = true; } act.o.x = p[0] + act.d[0]; act.o.y = p[1] + act.d[1]; drawPlan(); lens(act.o); }
       if (act.kind === 'bend') { bend(C.obs[sel], act.j, p); drawPlan(); }
     };
-    s.onpointerup = s.onpointercancel = e => { pts.delete(e.pointerId); if (act && act.kind === 'pan' && !act.moved && sel >= 0) { sel = -1; drawPlan(); } if (act && act.kind !== 'pan') save(); act = null; };
+    s.onpointerup = s.onpointercancel = e => { pts.delete(e.pointerId); lens(null); if (drop && act && act.kind === 'pan' && !act.moved && e.type === 'pointerup') { act = null; place(at(s, e)); return; } if (act && act.kind === 'pan' && !act.moved && sel >= 0) { sel = -1; drawPlan(); } if (act && act.kind !== 'pan') save(); act = null; };
     s.onwheel = e => { e.preventDefault(); zoom(1 + e.deltaY * .001); };
   }
   function zoom(f) { const w = Math.min(C.w * 1.6, Math.max(6, vb[2] * f)), r = w / vb[2]; let c = [vb[0] + vb[2] / 2, vb[1] + vb[3] / 2]; const o = C.obs[sel]; if (o && f < 1) c = [o.x, o.y]; vb = [c[0] - w / 2, c[1] - vb[3] * r / 2, w, vb[3] * r]; drawPlan(); }
