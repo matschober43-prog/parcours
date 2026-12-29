@@ -63,3 +63,4 @@ svg text{font-family:Barlow,system-ui,sans-serif;font-weight:700;pointer-events:
 #lupe{position:absolute;left:10px;top:10px;width:132px;height:132px;border-radius:50%;border:3px solid var(--acc);background:#fff;pointer-events:none;z-index:2}#planSvg.drop{cursor:crosshair}
 .adds{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px}.adds button{font-size:15px;padding:6px 8px;text-align:left}.adds [aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 @media(orientation:landscape) and (max-height:540px){#v-check:not([hidden]){display:grid;grid-template:auto 1fr auto/1fr 340px}#chkHead{grid-column:2;padding-top:8px}#v-check .stage{grid-column:1;grid-row:1/4}#chkPanel{grid-column:2;border-top:0}#chkFoot{grid-column:2}}
+#chkPanel .row button{padding:8px 4px;font-size:15px}
