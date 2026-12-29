@@ -583,17 +583,17 @@
   }
   /* Mehrere Durchgänge desselben Fotos stimmen ab. Für jede Station sind alle gefundenen Stellen Kandidaten; gewählt wird der Weg über alle
    * Stationen, der viele Stimmen bekommt, keine Stelle doppelt belegt und keine weiten Sprünge macht. Ein bloßer Nummernkreis (ring) zählt kaum. Nur wo der erste sicher war und der zweite dieselbe Stelle findet (oder den Nummernkreis gleich daneben), gilt ein Schild als sicher */
-  function unite(runs, exact, W = { foto: 1, twin: .8, jump: .1, far: 5, own: .5, same: 1.5, near: 3.5 }) {
+  function unite(runs, exact, W = { foto: 1, twin: .8, jump: .15, far: 5, own: .5, same: 1.5, near: 3.5, seat: .45 }) {
     runs = runs.filter(r => r && r.obs.length); if (runs.length < 2) return runs[0] || null;
     const D = (p, q) => Math.hypot(p.x - q.x, p.y - q.y), by = runs.map(r => new Map(r.obs.filter(o => o.type === 'schild' && o.nums.length).map(o => [o.nums[0], o]))), all = [...new Set(by.flatMap(m => [...m.keys()]))].sort((a, b) => a - b), C = new Map();      // der erste Durchgang (Foto) findet mehr, der zweite trifft die Schildmitte genauer
-    for (const n of all) { const l = []; by.forEach((m, i) => { const o = m.get(n); if (!o) return; const c = l.find(c => D(c.o, o) < 1.1), w = o.ring ? .1 : (i ? W.twin : W.foto) + (o.check ? 0 : W.own); if (c) { c.v += w; if (!o.ring) c.from.push(i); if (exact && c.from[0] === 0 && !o.ring || c.o.ring) c.o = o; } else l.push({ o, v: w, from: [i] }); }); C.set(n, l); }
+    for (const n of all) { const l = []; by.forEach((m, i) => { const o = m.get(n); if (!o) return; const c = l.find(c => D(c.o, o) < 1.1), w = o.ring ? (o.kreis ? W.seat : .1) : (i ? W.twin : W.foto) + (o.check ? 0 : W.own); if (c) { c.v += w; if (!o.ring) c.from.push(i); if (exact && c.from[0] === 0 && !o.ring || c.o.ring) c.o = o; } else l.push({ o, v: w, from: [i] }); }); C.set(n, l); }
     const pick = new Map(all.map(n => [n, C.get(n).reduce((a, b) => b.v > a.v ? b : a)])), cost = (n, c, k) => { let s = -c.v; for (const d of [-1, 1]) { const q = all[k + d] !== undefined && pick.get(all[k + d]); if (q) s += W.jump * Math.max(0, Math.min(14, D(c.o, q.o)) - W.far) + .02 * Math.min(14, D(c.o, q.o)); } for (const [m, q] of pick) if (m !== n && D(c.o, q.o) < .6) s += W.same * .5; return s; };
     // erst der beste Weg im Ganzen, dann Stelle für Stelle nachbessern
     let B = C.get(all[0]).map(c => ({ s: -c.v, l: [c] })); for (const n of all.slice(1)) B = C.get(n).map(c => { let b = null; for (const p of B) { const d = Math.min(14, D(p.l[p.l.length - 1].o, c.o)), s = p.s - c.v + W.jump * Math.max(0, d - W.far) + .02 * d + (p.l.some(q => D(q.o, c.o) < .6) ? W.same : 0); if (!b || s < b.s) b = { s, l: [...p.l, c] }; } return b; });
     const way = B.reduce((a, b) => b.s < a.s ? b : a).l; all.forEach((n, i) => pick.set(n, way[i])); for (let go = 0, on = true; on && go < 6; go++) { on = false; all.forEach((n, k) => { for (const c of C.get(n)) if (c !== pick.get(n) && cost(n, c, k) < cost(n, pick.get(n), k) - 1e-6) { pick.set(n, c); on = true; } }); }
     // Grundlage: der Durchgang, der am meisten gewählte Stellen beisteuert. Von ihm kommen Geräte und Laufwege
     const share = runs.map((r, i) => [...pick.values()].filter(c => c.from.includes(i)).length + (r.ways && r.ways.length ? .5 : 0)), a = runs[share.indexOf(Math.max(...share))], rest = a.obs.filter(o => !(o.type === 'schild' && o.nums.length));
-    a.obs = [...all.map(n => { const { o, from } = pick.get(n), q = { ...o }, seen = by[0].get(n), ring = by[1] && by[1].get(n); if (from.includes(0) && !seen.check && (from.length > 1 || ring && ring.ring && D(ring, seen) < W.near)) delete q.check; else q.check = true; const at = q.check ? C.get(n).filter(c => c.o !== o && !c.o.ring && D(c.o, o) > 1.1).map(c => [c.o.x, c.o.y, c.o.rot]) : []; if (at.length) q.at = at; return q; }), ...rest];
+    a.obs = [...all.map(n => { const { o, from } = pick.get(n), q = { ...o }, seen = by[0].get(n), ring = by[1] && by[1].get(n); if (from.includes(0) && !seen.check && (from.length > 1 || ring && ring.ring && D(ring.kreis || ring, seen) < W.near)) delete q.check; else q.check = true; const at = q.check ? C.get(n).filter(c => c.o !== o && !c.o.ring && D(c.o, o) > 1.1).map(c => [c.o.x, c.o.y, c.o.rot]) : []; if (at.length) q.at = at; return q; }), ...rest];
     a.miss = a.miss.filter(n => !pick.has(n)); for (const k of ['start', 'ziel']) if (!a.obs.some(o => o.code === k || o.code === k + 'r')) for (const r of runs) { const o = r.obs.find(o => o.code === k || o.code === k + 'r'); if (o) { a.obs.push(o); break; } }
     return a;
   }
@@ -650,6 +650,41 @@
         const cap = (o, d) => { for (let i = -2; i <= (L > 1.5 ? .6 * U : 4); i++) { let k = 0; for (const r of [-.1, -.07, .07, .1]) if (at(Math.round(a + r * U), Math.round(o + d * i))) k++; if (k === 4 && !(foto && [-.45, .45].every(r => [-2, -1, 0, 1, 2].some(j => at(Math.round(a + r * U), Math.round(o + d * i) + j))))) return o + d * i; } return null; }, p = clear ? cap(s, 1) : null, q = p === null ? null : cap(e, -1); if (q !== null && q - p > .75 * U) hits.push({ a, p, q }); } s = -1; gap = 0; } }
       for (const h of hits) { const c = (h.p + h.q) / 2; if (out.some(o => Math.abs((vert ? o.x : o.y) * U - h.a) < .3 * U && Math.abs((vert ? o.y : o.x) * U - c) < .4 * U)) continue; const same = hits.filter(k => Math.abs(k.a - h.a) < 6 && Math.abs((k.p + k.q) / 2 - c) < 8), m = med(same.map(k => k.a)); out.push({ type: 'sprung', x: (vert ? m : c) / U, y: (vert ? c : m) / U, rot: vert ? 0 : Math.PI / 2 }); } }
     return out.length || pale || !FAINT ? out : bars(G, U, true, foto);      // kleines Foto: der Strich ist nur noch grau, die Enden sind dunkel
+  }
+  /* Jedes Schild trägt genau eine blaue Nummer. Auch wenn sie nicht zu lesen ist, verrät der blaue Fleck, wo ein Schild steht.
+   * t, l, w, h: Mitte und Ausdehnung in Metern, dazu die Seite, auf der das Schildbild liegt */
+  function marks(G) {
+    const W = G.width, H = G.height, D = G.data, U = 2 * window.Detect.PPM, m = new Uint8Array(W * H), st = new Int32Array(W * H), K = [], out = [];
+    for (let i = 0; i < m.length; i++) { const r = D[i * 4], g = D[i * 4 + 1], b = D[i * 4 + 2]; m[i] = b - r > 28 && b - g > 8 && r + g < 300 ? 1 : 0; }
+    for (let k = 0; k < m.length; k++) if (m[k]) { let n = 0, a = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; st[n++] = k; m[k] = 0; while (n) { const q = st[--n], x = q % W, y = q / W | 0; a++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; for (const z of [x && q - 1, x < W - 1 && q + 1, q - W, q + W, x && q - W - 1, x < W - 1 && q - W + 1, x && q + W - 1, x < W - 1 && q + W + 1]) if (z > 0 && z < m.length && m[z]) { m[z] = 0; st[n++] = z; } } const w = x1 - x0 + 1, h = y1 - y0 + 1; if (a >= .0033 * U * U && Math.max(w, h) < .97 * U && a > .16 * w * h) K.push({ x0, y0, x1: x1 + 1, y1: y1 + 1, a, g: K.length }); }
+    for (let i = 0; i < K.length; i++) for (let j = 0; j < i; j++) { const p = K[i], q = K[j]; if (p.g !== q.g && Math.hypot(Math.max(0, p.x0 - q.x1, q.x0 - p.x1), Math.max(0, p.y0 - q.y1, q.y0 - p.y1)) < .15 * U) { const a = p.g, b = q.g; for (const k of K) if (k.g === a) k.g = b; } }
+    const ink = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return 0; const i = (y * W + x) * 4, r = D[i], g = D[i + 1], b = D[i + 2], hi = Math.max(r, g, b); return r - b > 60 ? 1 : hi < 120 && b - r < 30 ? .6 : 0; };
+    for (const g of new Set(K.map(k => k.g))) {
+      const l = K.filter(k => k.g === g), x0 = Math.min(...l.map(k => k.x0)), y0 = Math.min(...l.map(k => k.y0)), x1 = Math.max(...l.map(k => k.x1)), y1 = Math.max(...l.map(k => k.y1)), a = l.reduce((s, k) => s + k.a, 0), w = x1 - x0, h = y1 - y0; if (Math.max(w, h) < .22 * U || Math.max(w, h) > 1.25 * U || Math.min(w, h) < .13 * U || a < .03 * U * U) continue;
+      const x = (x0 + x1) / 2, y = (y0 + y1) / 2, side = [[0, 1], [-1, 0], [0, -1], [1, 0]].map(([u, v]) => { let n = 0; const e = (u ? w : h) / 2; for (let t = .06 * U; t < .7 * U; t += 3) for (let c = -.45 * U; c <= .45 * U; c += 3) n += ink(x + u * (e + t) - v * c, y + v * (e + t) + u * c); return n * 9 / U / U; });
+      out.push({ x: x / U, y: y / U, w: w / U, h: h / U, a: a / U / U, side });
+    }
+    return out;
+  }
+  /* Stationen, von denen nur der Nummernkreis bekannt ist: das freie Schild daneben suchen. Stehen Kreise in einer Reihe, stehen es die Schilder
+   * auch, in derselben Reihenfolge. want: { n, x, y, t }, fest: { n, x, y } bereits gefundene Schilder */
+  function beside2(M, want, fest, G) {
+    const LOW = /(^|-)0?(21|111|221|306)$/;      // bei diesen Schildern steht die Nummer unter dem Bild, sonst darüber
+    const free = M.filter(m => !fest.some(o => Math.hypot(o.x - m.x, o.y - m.y) < .85)).map(m => {
+      // Schildmitte: quer zur Schrift, dort wo das Bild ist. Ist der Fleck nicht länglich, entscheidet allein das Bild
+      const q = m.w / m.h, s = m.side.map((v, i) => v * (q > 1.25 ? (i % 2 ? .35 : 1) : q < .8 ? (i % 2 ? 1 : .35) : 1)), i = s.indexOf(Math.max(...s)), [u, v] = [[0, 1], [-1, 0], [0, -1], [1, 0]][i]; return { ...m, cx: m.x + u * .43, cy: m.y + v * .43, a: i * Math.PI / 2, s: s[i] }; });
+    const cost = (o, m) => { const d = Math.hypot(o.x - m.cx, o.y - m.cy), e = Math.hypot(o.x - m.x, o.y - m.y); return Math.max(0, Math.min(d, e) - 1.1) * .5 + Math.max(0, .45 - d) + (m.s < .08 ? .25 : 0) + (Math.max(m.w, m.h) < .3 ? .15 : 0); }, NO = .85, C = want.map(o => [{ m: null, c: NO }, ...free.map(m => ({ m, c: cost(o, m) })).filter(q => q.c < NO).sort((a, b) => a.c - b.c).slice(0, 7)]);
+    const pick = C.map(l => l[0]), at = n => { const i = want.findIndex(o => o.n === n); if (i >= 0) return pick[i].m && { x: pick[i].m.cx, y: pick[i].m.cy, k: want[i] }; const f = fest.find(o => o.n === n); return f && f.k && { x: f.x, y: f.y, k: f.k }; };
+    const pair = n => { const a = at(n), b = at(n + 1); if (!a || !b) return 0; const kx = b.k.x - a.k.x, ky = b.k.y - a.k.y, d = Math.hypot(kx, ky); if (d > 1.2 || d < .1) return 0; const u = ((b.x - a.x) * kx + (b.y - a.y) * ky) / d, v = Math.abs((b.y - a.y) * kx - (b.x - a.x) * ky) / d; return (u < -.3 ? .8 : 0) + (Math.hypot(u, v) > 2.4 ? .3 : 0); };
+    const all = [...new Set(want.flatMap(o => [o.n - 1, o.n]))], sum = () => pick.reduce((s, p) => s + p.c, 0) + all.reduce((s, n) => s + pair(n), 0); let cur = sum();
+    for (let go = 0, on = true; on && go < 12; go++) { on = false; for (let i = 0; i < want.length; i++) for (let j = i; j < want.length; j++) { if (j > i && Math.hypot(want[i].x - want[j].x, want[i].y - want[j].y) > 4) continue; for (const a of C[i]) for (const b of j > i ? C[j] : [null]) { if (b && a.m && a.m === b.m) continue; const old = pick.slice(); pick[i] = a; if (b) pick[j] = b; if (pick.some((p, k) => p.m && pick.some((q, l) => l > k && q.m === p.m))) { old.forEach((p, k) => { pick[k] = p; }); continue; } const t = sum(); if (t < cur - 1e-6) { cur = t; on = true; } else old.forEach((p, k) => { pick[k] = p; }); } } }
+    const out = {}; want.forEach((o, i) => { const { m, c } = pick[i]; if (m) out[o.n] = { x: m.cx, y: m.cy, a: m.a + (LOW.test(o.t) ? Math.PI : /^B-0?04$/.test(o.t) ? Math.PI / 2 : 0), c, lang: m.w / m.h > 1.25 || m.w / m.h < .8 }; });
+    // Auch keine Nummer zu sehen: wo neben dem Kreis am meisten Gelb auf einem Fleck liegt
+    if (G) { const W = G.width, H = G.height, D = G.data, U = 2 * window.Detect.PPM, S = 6, w = Math.ceil(W / S), h = Math.ceil(H / S), I = new Float32Array((w + 1) * (h + 1));
+      for (let y = 0; y < h; y++) for (let x = 0, s = 0; x < w; x++) { let n = 0; for (let j = 1; j < S; j += 2) for (let i = 1; i < S; i += 2) { const X = x * S + i, Y = y * S + j; if (X >= W || Y >= H) continue; const k = (Y * W + X) * 4; if (D[k] > 100 && D[k] - D[k + 2] > 60 && D[k + 1] - D[k + 2] > 35) n++; } s += n / 9; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + s; }
+      const sum = (x, y, r) => { const f = (v, m) => Math.max(0, Math.min(m, Math.round(v * U / S))), a = f(x - r, w), b = f(x + r, w), c = f(y - r, h), d = f(y + r, h); return (I[d * (w + 1) + b] - I[c * (w + 1) + b] - I[d * (w + 1) + a] + I[c * (w + 1) + a]) * S * S / U / U; };
+      for (const o of want) { if (out[o.n]) continue; let b = null; for (let j = -2; j <= 2.01; j += .1) for (let i = -2; i <= 2.01; i += .1) { const d = Math.hypot(i, j), x = o.x + i, y = o.y + j; if (d < .55 || d > 2 || x < .2 || y < .2 || x > W / U - .2 || y > H / U - .2 || fest.concat(Object.values(out)).some(q => Math.hypot(q.x - x, q.y - y) < .95)) continue; const v = sum(x, y, .5) - Math.max(0, d - 1.3) * .15; if (!b || v > b.v) b = { x, y, v }; } if (b && b.v > .1) out[o.n] = { x: b.x, y: b.y, c: 1 }; } }
+    return out;
   }
   /* Hürden auf Fotos, auch schräg gestellte: zwei gleich lange, dunkle Querstriche stehen sich gegenüber, dazwischen läuft ein Strich beliebiger
    * Farbe (nur Blau nicht, das sind Laufwege), und neben dem Strich ist Papier */
@@ -1052,6 +1087,10 @@
     }
     // Steht am Kreis kein eigenes Schild, aber dasselbe Schild einer anderen Station, wird es zweimal gelaufen
     for (const [n, x, y, rot = 0] of late) { const c = t.map[n], s = res.obs.filter(o => o.type === 'schild' && !o.check && o.code === c.code && (o.add || '') === (c.add || '') && Math.hypot(o.x - x, o.y - y) < 2.4).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (s) s.nums = s.nums.concat(n).sort((a, b) => a - b); else { add(n, x, y, rot, true); Object.defineProperty(res.obs[res.obs.length - 1], 'ring', { value: true }); } }      // ring: nur der Nummernkreis, das Schild selbst ist nicht gefunden
+    // Auf Fotos steht das Schild neben dem Kreis, nicht darauf: das freie Schild dort suchen, samt Blickrichtung
+    if ((photo || table) && !t.fci) { const R = res.obs.filter(o => o.ring), c = n => { const o = photo ? LP && LP.own[n - 1] > .55 && LP.at[n - 1] : own[n - 1] && own[n - 1].v > .55 && own[n - 1]; return o ? { x: o.x / P, y: o.y / P } : null; };
+      const B = R.length ? beside2(marks(G), R.map(o => ({ n: o.nums[0], x: o.x, y: o.y, t: o.code })), res.obs.filter(o => o.type === 'schild' && !o.ring).map(o => ({ n: o.nums[0], x: o.x, y: o.y, k: c(o.nums[0]) })), G) : {};
+      for (const o of R) { const m = B[o.nums[0]]; if (!m) continue; Object.defineProperty(o, 'kreis', { value: { x: o.x, y: o.y } }); o.x = m.x; o.y = m.y; if (m.a !== undefined) o.rot = m.a - Math.PI / 2; } }
     // Ähnliche Nummern vertauscht (316 und 326): beide stehen weit weg von ihren Nachbarstationen, getauscht stehen beide daneben
     if (!photo) { const S = res.obs.filter(o => o.type === 'schild' && o.nums.length === 1), code = o => String(o.code).slice(-3), like = (a, b) => [...code(a)].filter((c, i) => c !== code(b)[i]).length === 1, by = (n, p) => Math.min(99, ...S.filter(o => Math.abs(o.nums[0] - n) === 1).map(o => Math.hypot(o.x - p.x, o.y - p.y)));
       // Nur wenn ein klar gelesener Nummernkreis widerspricht und keines der beiden bei seinem eigenen steht
@@ -1073,10 +1112,10 @@
     for (const o of res.obs) if (o.type === 'schild' && Rally.SIGNS[o.code].add && !o.add) o.check = true;      // Zusatzschild ist Pflicht, war aber nicht zu lesen
     if (!t.fci) boxes(F, res.obs);
     // Geräte aus dem Plan. Wo der Plan sie zeigt, stellt die App zu diesem Schild nichts mehr selbst dazu
-    const T = things(G, res.obs, photo && LP.all.filter(w => w.v > .9 && w.u > -.2).map(w => { const m = mid(w, t.fci); return { x: m.x / P, y: m.y / P }; }), !!table && !photo, !!t.fci);
+    const alt = o => o.kreis ? { ...o, ...o.kreis } : o, T = things(G, res.obs.map(alt), photo && LP.all.filter(w => w.v > .9 && w.u > -.2).map(w => { const m = mid(w, t.fci); return { x: m.x / P, y: m.y / P }; }), !!table && !photo, !!t.fci);
     if (photo && !t.fci) for (const b of B) if (b.c === 2 && Math.min(b.w, b.h) > .95 && Math.max(b.w, b.h) < 2.9 && Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.3 && b.fill > .12 && b.fill < .4 && ring(b) && !T.some(q => q.type === 'kegel' && Math.hypot(q.x - b.x, q.y - b.y) < 1)) { T.push({ type: 'kegel', x: b.x, y: b.y, rot: 0 }); if (!T.some(q => q.type === 'kreis' && Math.hypot(q.x - b.x, q.y - b.y) < 1)) T.push({ type: 'kreis', x: b.x, y: b.y, rot: 0 }); }
     if (table && !photo) lone(T, res.obs); res.T = T; equip(res, T, f);
-    try { res.ways = ways(F, res.obs, t.fci, !!table);
+    try { res.ways = ways(F, res.obs.map(alt), t.fci, !!table);
     // Foto: der gedruckte Feldrand und bräunliche Stellen vom Tisch sind keine Laufwege
     if (photo) { const X = W / P, Y = H / P, m = .55, pale = c => { const v = [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)); return v[0] > v[2] + 20 && v[0] >= v[1] && Math.max(...v) - Math.min(...v) < 130; };
       res.ways = res.ways.filter(({ a, b, c }) => !(a[0] < m && b[0] < m || a[1] < m && b[1] < m || a[0] > X - m && b[0] > X - m || a[1] > Y - m && b[1] > Y - m) && !(/^#/.test(c) && pale(c))); }
