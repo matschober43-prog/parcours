@@ -19,13 +19,13 @@
   const KEY = 'parcours-v1';
   // Sportart: gilt für neue Pläne und die Liste auf der Startseite; jeder Plan merkt sich seine eigene
   let sport = localStorage.getItem('parcours-sport') === 'rally' ? 'rally' : 'agility';
+  // Die Klasse liest die App aus dem Plan. Ein leerer Plan beginnt mit der zuletzt unter einem Plan gewählten
   let klasse = Rally.CLASSES[localStorage.getItem('parcours-klasse')] ? localStorage.getItem('parcours-klasse') : 'B';
   const HINT = { agility: $('upHint').textContent, rally: 'Am besten das PDF, sonst Bild, Screenshot oder Foto. Schilder, Hürden, Pylonen, Näpfe, Start und Ziel werden gelesen. Wichtig ist, dass die Tabelle unter dem Feld mit drauf ist. Dein Plan bleibt auf diesem Gerät.' };
   const pick = s => {
     sport = s; localStorage.setItem('parcours-sport', s); for (const b of $('sports').children) b.setAttribute('aria-pressed', b.dataset.s === s);
-    $('classes').hidden = s !== 'rally'; $('orig').hidden = s !== 'rally'; $('test').hidden = s === 'rally'; $('upHint').textContent = HINT[s]; for (const b of $('classes').children) b.setAttribute('aria-pressed', b.dataset.k === klasse); list();
+    $('orig').hidden = s !== 'rally'; $('test').hidden = s === 'rally'; $('upHint').textContent = HINT[s]; list();
   };
-  $('classes').append(...['B', '1', '2', '3', 'S', 'F'].map(k => { const b = btn(k === 'F' ? 'FCI international' : Rally.CLASSES[k].name, () => { klasse = k; localStorage.setItem('parcours-klasse', k); pick(sport); }); b.dataset.k = k; return b; }));
   const rally = () => C && C.sport === 'rally';
   $('sports').onclick = e => { if (e.target.dataset.s) pick(e.target.dataset.s); };
   const all = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
@@ -267,7 +267,7 @@
     const hint = (t, c = 'hint') => { const p = document.createElement('p'); p.className = c; p.textContent = t; return p; };
     if (!o) {
       const K = Rally.CLASSES[C.klasse || 'B'], st = stations(C.obs).filter(x => Rally.get(x).set), wrong = st.filter(x => !K.ok(Rally.get(x))).map(x => Rally.get(x).short), used = C.obs.flatMap(x => x.nums), max = Math.max(0, ...used), miss = []; for (let i = 1; i <= max; i++) if (!used.includes(i)) miss.push(i);
-      const c = document.createElement('select'); c.setAttribute('aria-label', 'Klasse'); c.append(...['B', '1', '2', '3', 'S', 'F'].map(k => new Option(k === 'F' ? 'FCI international' : 'VDH ' + Rally.CLASSES[k].name, k, false, k === (C.klasse || 'B')))); c.onchange = () => { C.klasse = c.value; save(); drawPlan(); };
+      const c = document.createElement('select'); c.setAttribute('aria-label', 'Klasse'); c.append(...['B', '1', '2', '3', 'S', 'F'].map(k => new Option(k === 'F' ? 'FCI international' : 'VDH ' + Rally.CLASSES[k].name, k, false, k === (C.klasse || 'B')))); c.onchange = () => { C.klasse = klasse = c.value; localStorage.setItem('parcours-klasse', klasse); save(); drawPlan(); };
       const plus = st.filter(x => Rally.get(x).add && !x.add).map(x => x.nums.join('/') || Rally.get(x).short);
       const bad = [plus.length && `Zusatzschild fehlt bei Station ${plus.join(', ')}. Tippe das Schild an und wähle es aus.`, miss.length && `Es fehlt: ${miss.join(', ')}.`, wrong.length && `Nicht in dieser Klasse: ${wrong.join(', ')}.`, ...close(C.obs).slice(0, 3).map(t => 'Abstand: ' + t + '.')].filter(Boolean);
       P.replaceChildren(row(c), hint(st.length ? `${st.reduce((m, x) => m + Math.max(1, x.nums.length), 0)} Stationen, erlaubt sind ${K.min} bis ${K.max}. Feld ${de(C.w)} × ${de(C.h)} m.` : 'Noch keine Schilder. Beginne mit Start.'), ...(bad.length ? [hint(bad.join(' '), 'warn')] : []), ...(src && C.id === src.id ? [btn('Feldgröße stimmt nicht', () => go('frame'))] : []), row(btn('Schild hinzufügen', () => choose(addSign)), btn('Weiter zum Platz', () => go('field'), 'btn'))); return;
