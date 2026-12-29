@@ -10,11 +10,11 @@
     return { W, H, k, o };
   }
   /* ---------- Feldrahmen ---------- */
-  function frame(im, size = 900, min = 14, loose = .4) {
+  function frame(im, size = 900, min = 14, loose = .4, grey = false) {      // grey: Feldrahmen ist nur eine dünne graue Linie
     const { W, H, k, o } = small(im, size), M = new Uint8Array(W * H), green = new Float32Array(W * H);
-    for (let i = 0; i < W * H; i++) { const r = o[i * 3], g = o[i * 3 + 1], b = o[i * 3 + 2]; green[i] = (g - Math.max(r, b) + .35 * Math.min(60, Math.max(r, b) - Math.min(r, b))) / Math.max(40, g) * 255; }
-    const at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : green[y * W + x], R = 7, pts = [];
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const v = green[y * W + x]; if (v < 22) continue; const s = Math.max(v - Math.max(at(x - R, y), at(x + R, y)), v - Math.max(at(x, y - R), at(x, y + R))); if (s > min) { M[y * W + x] = 1; pts.push([x, y]); } }
+    for (let i = 0; i < W * H; i++) { const r = o[i * 3], g = o[i * 3 + 1], b = o[i * 3 + 2]; green[i] = grey ? (Math.max(r, g, b) - Math.min(r, g, b) < 45 ? Math.max(0, 255 - (r + g + b) / 3) : 0) : (g - Math.max(r, b) + .35 * Math.min(60, Math.max(r, b) - Math.min(r, b))) / Math.max(40, g) * 255; }
+    const paper = (x, y) => { let n = 0; for (const [a, b] of [[-R, -R], [R, -R], [-R, R], [R, R]]) { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= W || Y >= H) return false; const q = (Y * W + X) * 3, m = Math.max(o[q], o[q + 1], o[q + 2]); if (Math.min(o[q], o[q + 1], o[q + 2]) > 222) n++; } return n > 2; }, at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : green[y * W + x], R = 7, pts = [];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const v = green[y * W + x]; if (v < (grey ? 6 : 22) || grey && v > 170) continue; const e1 = Math.max(at(x - R, y), at(x + R, y)), e2 = Math.max(at(x, y - R), at(x, y + R)), s = Math.max(v - e1, v - e2); if (grey && (Math.min(e1, e2) > 25 || !paper(x, y))) continue; if (s > min) { M[y * W + x] = 1; pts.push([x, y]); } }
     if (pts.length < 200) return null;
     const NA = 360, RM = Math.hypot(W, H), NR = Math.ceil(RM) * 2, A = new Uint16Array(NA * NR), C = [], S = []; for (let a = 0; a < NA; a++) { C.push(Math.cos(a * Math.PI / NA)); S.push(Math.sin(a * Math.PI / NA)); }
     const step = Math.max(1, Math.floor(pts.length / 12000)); for (let i = 0; i < pts.length; i += step) for (let a = 0; a < NA; a++) A[a * NR + Math.round(pts[i][0] * C[a] + pts[i][1] * S[a] + RM)]++;
@@ -26,15 +26,17 @@
     }
     const cover = (p, q) => { const n = Math.ceil(dist(p, q) / 2); let c = 0, t = 0; for (let i = 0; i <= n; i++) { const x = Math.round(p[0] + (q[0] - p[0]) * i / n), y = Math.round(p[1] + (q[1] - p[1]) * i / n); if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) continue; t++; let hit = 0; for (let j = -5; j <= 5 && !hit; j++) for (let i2 = -5; i2 <= 5; i2++) if (M[(y + j) * W + x + i2]) { hit = 1; break; } c += hit; } return [t ? c / t : 0, t / (n + 1)]; };
     const hz = L.filter(l => Math.abs(l[1]) > .75), vt = L.filter(l => Math.abs(l[0]) > .75), e = 1, edge = { l: [1, 0, -e], r: [1, 0, -(W - 1 - e)], t: [0, 1, -e], b: [0, 1, -(H - 1 - e)] };
-    let best = null; const HZ = [...hz.map(l => ({ l })), { l: edge.t, cut: 1 }, { l: edge.b, cut: 1 }], VT = [...vt.map(l => ({ l })), { l: edge.l, cut: 1 }, { l: edge.r, cut: 1 }];
+    let best = null; const all = [], HZ = [...hz.map(l => ({ l })), { l: edge.t, cut: 1 }, { l: edge.b, cut: 1 }], VT = [...vt.map(l => ({ l })), { l: edge.l, cut: 1 }, { l: edge.r, cut: 1 }];
     for (let i = 0; i < HZ.length; i++) for (let j = i + 1; j < HZ.length; j++) for (let m = 0; m < VT.length; m++) for (let n = m + 1; n < VT.length; n++) {
-      const cuts = [HZ[i], HZ[j], VT[m], VT[n]].filter(x => x.cut).length; if (cuts > 1) continue; let [t, b, l, r] = [HZ[i], HZ[j], VT[m], VT[n]]; const mx = W / 2, my = H / 2, yy = q => -(q.l[0] * mx + q.l[2]) / q.l[1], xx = q => -(q.l[1] * my + q.l[2]) / q.l[0]; if (yy(t) > yy(b)) [t, b] = [b, t]; if (xx(l) > xx(r)) [l, r] = [r, l];
+      const cuts = [HZ[i], HZ[j], VT[m], VT[n]].filter(x => x.cut).length; if (cuts > (grey ? 0 : 1)) continue; let [t, b, l, r] = [HZ[i], HZ[j], VT[m], VT[n]]; const mx = W / 2, my = H / 2, yy = q => -(q.l[0] * mx + q.l[2]) / q.l[1], xx = q => -(q.l[1] * my + q.l[2]) / q.l[0]; if (yy(t) > yy(b)) [t, b] = [b, t]; if (xx(l) > xx(r)) [l, r] = [r, l];
       const q = [meet(t.l, l.l), meet(t.l, r.l), meet(b.l, r.l), meet(b.l, l.l)]; if (q.some(p => p[0] < -W * .12 || p[1] < -H * .12 || p[0] > W * 1.12 || p[1] > H * 1.12)) continue;
       let area = 0; for (let z = 0; z < 4; z++) { const a = q[z], c = q[(z + 1) % 4]; area += a[0] * c[1] - a[1] * c[0]; } area /= 2 * W * H; if (area < .15) continue;
       const cs = [[t, 0, 1], [r, 1, 2], [b, 3, 2], [l, 0, 3]].map(([s, a, c]) => s.cut ? null : cover(q[a], q[c])), real = cs.filter(Boolean); if (real.some(c => c[0] < loose || c[1] < loose - .05)) continue;
-      const s = real.reduce((a, c) => a + c[0], 0) / real.length * 3 + area * 1.2 - cuts * .55; if (!best || s > best.s) best = { s, q, cut: [t, r, b, l].map(x => !!x.cut) };
+      const s = real.reduce((a, c) => a + c[0], 0) / real.length * 3 + area * 1.2 - cuts * .55; if (grey) all.push({ s: s + Math.min(...cs.map(c => c[0])) * 4, m: Math.min(...cs.map(c => c[0])), q, cut: [false, false, false, false] }); if (!best || s > best.s) best = { s, q, cut: [t, r, b, l].map(x => !!x.cut) };
     }
-    return best && { q: best.q.map(p => [(p[0] + .5) * k - .5, (p[1] + .5) * k - .5]), cut: best.cut, s: best.s };
+    // Graue Linien gibt es viele (Papierkante, Tabelle): der Feldrahmen ist rundum durchgezogen. Um das Feld bleiben dort 2 m Rand
+    if (grey) { best = all.sort((a, b) => b.s - a.s)[0]; if (!best || best.m < .8) return null; const [a, b, c, d] = best.q, r = (dist(a, b) + dist(d, c)) / (dist(a, d) + dist(b, c)); best.size = r > 1.2 ? [34, 24] : r < .83 ? [24, 34] : [24, 24]; }
+    return best && { q: best.q.map(p => [(p[0] + .5) * k - .5, (p[1] + .5) * k - .5]), cut: best.cut, s: best.s, size: best.size };
   }
   /* ---------- Licht ---------- */
   // Papierweiß je Bildstelle schätzen und darauf beziehen: Schatten, Farbstich und Helligkeitsverlauf verschwinden
@@ -58,7 +60,7 @@
   function ruler(P, a, dir, len, d0) {
     let best = { s: -1 }; const M = P.map((_, i) => { let v = 0; for (let t = -2; t <= 2; t++) v = Math.max(v, P[i + t] || 0); return Math.min(v, 25); });
     for (let d = d0 * .8; d <= d0 * 1.25; d += d0 * .004) for (let e = -.006; e <= .0061; e += .0015) for (let z = -.24; z <= .25; z += .08) { let on = 0, off = 0, c = 0; for (let i = 1; ; i++) { const p = z * d + i * d * (1 + e * i); if (p > len - 4 || i > 60) break; on += M[Math.round(a + dir * p)] || 0; off += M[Math.round(a + dir * (p + d / 2))] || 0; c++; } const s = (on - off) / Math.max(1, c) - Math.abs(z) * .6 - Math.abs(e) * 40; if (s > best.s) best = { s, d, e, z }; }
-    best.at = n => best.z * best.d + n * best.d * (1 + best.e * n); return best;
+    best.on = n => M[Math.round(a + dir * best.at(n))] || 0; best.at = n => best.z * best.d + n * best.d * (1 + best.e * n); return best;
   }
   function solve(A, b) { const n = b.length; A = A.map((r, i) => [...r, b[i]]); for (let i = 0; i < n; i++) { let p = i; for (let j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[p][i])) p = j; [A[i], A[p]] = [A[p], A[i]]; if (Math.abs(A[i][i]) < 1e-9) return null; for (let j = 0; j < n; j++) if (j !== i) { const f = A[j][i] / A[i][i]; for (let k = i; k <= n; k++) A[j][k] -= f * A[i][k]; } } return A.map((r, i) => r[n] / r[i]); }
   const basis = (x, y) => [1, x, y, x * x, x * y, y * y, x * x * x, x * x * y, x * y * y, y * y * y];
@@ -72,15 +74,15 @@
     return { data: o, width: W, height: H };
   }
   // Aus vier Ecken wird ein gerades Bild samt Rand und Tabelle. size: Größe in Metern, falls bekannt
-  function flatten(im, q, cut = [false, false, false, false], size = null) {
+  function flatten(im, q, cut = [false, false, false, false], size = null, thin = false) {
     const D = window.Detect, turned = ((dist(q[0], q[1]) + dist(q[3], q[2])) < (dist(q[0], q[3]) + dist(q[1], q[2]))) !== !!(size && size[0] < size[1]); if (turned) { q = [q[3], q[0], q[1], q[2]]; cut = [cut[3], cut[0], cut[1], cut[2]]; }
-    let w, h, ok = 0; const A = 1200, L = Math.round(A * Math.min(1, (dist(q[0], q[3]) + dist(q[1], q[2])) / (dist(q[0], q[1]) + dist(q[3], q[2])))), hq = D.homography(A, L, q);
+    let w, h, ok = 0, z = 1; const A = 1200, L = Math.round(A * Math.min(1, (dist(q[0], q[3]) + dist(q[1], q[2])) / (dist(q[0], q[1]) + dist(q[3], q[2])))), hq = D.homography(A, L, q);
     if (size) { [w, h] = size; } else {
       const f = draw(im, hq, 0, 0, A, L, 1), g = lum(f), px = dark(g, A, L, true, 8, L - 8), py = dark(g, A, L, false, 8, A - 8), cx = cut[1] || cut[3], cy = cut[0] || cut[2];
       const X = cx ? [{ n: null, s: 0 }] : comb(px, 0, A, 12, 45), Y = cy ? [{ n: null, s: 0 }] : comb(py, 0, L, 8, 45); if (cx && cy) return null; let b = null;      // beide Richtungen zusammen, die Kästchen sind quadratisch
-      for (const x of X) for (const y of Y) { if (x.n && y.n && Math.abs(Math.log(A / x.n / (L / y.n))) > .22) continue; const v = x.s + y.s + (x.n === 30 ? .6 : 0) + (y.n === 20 ? .6 : 0); if (!b || v > b.v) b = { v, w: x.n, h: y.n, ok: Math.min(x.n ? x.s : 99, y.n ? y.s : 99) }; } if (!b) return null; w = b.w; h = b.h; ok = b.ok;
+      for (const x of X) for (const y of Y) { if (x.n && y.n && Math.abs(Math.log(A / x.n / (L / y.n))) > (x.n === 30 && y.n === 20 ? .45 : .22)) continue; const v = x.s + y.s + (x.n === 30 ? .6 : 0) + (y.n === 20 ? .6 : 0); if (window.DBG) console.log('RW raster', x.n, y.n, v.toFixed(2)); if (!b || v > b.v) b = { v, w: x.n, h: y.n, ok: Math.min(x.n ? x.s : 99, y.n ? y.s : 99) }; } if (!b) return null; w = b.w; h = b.h; ok = b.ok; if (w && h && Math.abs(Math.log(A / w / (L / h))) > .22) z = L / h * w / A;
       // fehlt eine Seite, zählt das Raster oben und unten getrennt, daraus folgt deren Lage außerhalb des Fotos
-      const far = (vert, hi, len, other, d0, std) => { const R = [.17, .83].map(m => ruler(dark(g, A, L, vert, Math.round(other * (m - .12)), Math.round(other * (m + .12))), hi ? len - 1 : 0, hi ? -1 : 1, len, d0)); let n = 0; for (let i = 1; i < 60 && R.some(r => r.at(i) < len + 2); i++) n = i; n = n <= std ? std : n; const [a, b] = R.map(r => hi ? len - r.at(n) : r.at(n)), m = (b - a) / .66; ok = Math.min(ok, ...R.map(r => r.s)); return [n, a - m * .17, a + m * .83]; };
+      const far = (vert, hi, len, other, d0, std) => { const go = d0 => [.17, .83].map(m => ruler(dark(g, A, L, vert, Math.round(other * (m - .12)), Math.round(other * (m + .12))), hi ? len - 1 : 0, hi ? -1 : 1, len, d0)), low = R => Math.min(...R.map(r => r.s)), R1 = go(d0), R2 = vert ? go(d0 * 1.4) : R1, wide = low(R2) > low(R1) * 1.25 + .3, R = wide ? R2 : R1; if (window.DBG) console.log('RW lineal', vert, low(R1).toFixed(2), low(R2).toFixed(2)); if (wide) z = 1 / 1.4; let n = 0; for (let i = 1; i < 60 && R.some(r => r.at(i) < len + 2); i++) n = i; if (n > std) { const f = (a, b) => { let v = 0, c = 0; for (let i = a; i <= b; i++) for (const r of R) { v += r.on(i); c++; } return v / c; }; if (n === std + 1 || f(std + 2, n) < f(1, std) * .5) n = std; } else n = std; const [a, b] = R.map(r => hi ? len - r.at(n) : r.at(n)), m = (b - a) / .66; ok = Math.min(ok, ...R.map(r => r.s)); return [n, a - m * .17, a + m * .83]; };
       if (cx) { const [n, p, r] = far(true, cut[3], A, L, L / h, 30); w = n; q = cut[3] ? [hq(p, 0), q[1], q[2], hq(r, L)] : [q[0], hq(p, 0), hq(r, L), q[3]]; } if (cy) { const [n, p, r] = far(false, cut[0], L, A, A / w, 20); h = n; q = cut[0] ? [hq(0, p), hq(A, r), q[2], q[3]] : [q[0], q[1], hq(A, r), hq(0, p)]; }
       if (ok < 1.2) return null;
     }
@@ -90,8 +92,8 @@
       const scan = (vert, n, m, out) => { for (let i = 1; i < n; i++) for (let s = 0; s + 2 <= m; s++) { const P = new Float32Array(2 * R + 1); for (let b = s * k + 3; b < (s + 2) * k - 3; b++) for (let e = -R; e <= R; e++) { const a = i * k + e, z = vert ? [g[b * W + a], g[b * W + a - 4], g[b * W + a + 4]] : [g[a * W + b], g[(a - 4) * W + b], g[(a + 4) * W + b]], lo = Math.min(z[1], z[2]); if (lo > 205) P[e + R] += Math.max(0, Math.min(50, lo - z[0])); } let t = 0, sum = 0; P.forEach((v, j) => { sum += v; if (v > P[t]) t = j; }); const mean = sum / P.length; if (P[t] < 2 * k * 3 || P[t] < mean * 3.2 || t < 1 || t > 2 * R - 1) continue; const [a, b, c] = [P[t - 1], P[t], P[t + 1]], d = t - R + (a - c) / (2 * (a - 2 * b + c) || 1); out.push(vert ? { x: i / n * 2 - 1, y: (s + 1) / m * 2 - 1, d: d / k } : { x: (s + 1) / m * 2 - 1, y: i / n * 2 - 1, d: d / k }); } };
       scan(true, w, h, mx); scan(false, h, w, my); const a = fit(mx), b = fit(my); if (!a || !b) break; flatten.log = [mx.length, my.length, a[0], b[0]]; cxs = cxs ? cxs.map((v, i) => v + a[i]) : a; cys = cys ? cys.map((v, i) => v + b[i]) : b;
     }
-    const k = Math.min(90, Math.max(40, (dist(q[0], q[1]) + dist(q[3], q[2])) / 2 / w)), M = { l: 1, t: turned ? 4 : 1.5, r: turned ? w * .3 : 1, b: h * .42 };
-    const make = back => { const p = back ? (x, y) => at(w - x, h - y) : at, m = M, W = Math.round((w + m.l + m.r) * k), Hh = Math.round((h + m.t + m.b) * k); return { im: draw(im, p, -m.l, -m.t, W, Hh, k), f: { x0: m.l * k, x1: (m.l + w) * k, y0: m.t * k, y1: (m.t + h) * k, w, h, framed: true } }; };
+    const k = Math.min(90, Math.max(40, (dist(q[0], q[1]) + dist(q[3], q[2])) / 2 / w)), M = { l: thin ? 9 : 1, t: turned ? 4 : 1.5, r: turned ? w * .3 : w < h * 1.3 ? w * (thin ? .5 : .75) : thin ? 6 : 1, b: h * .42 };
+    const make = back => { const p = back === 1 || back === true ? (x, y) => at(w - x, h - y) : back === 2 ? (x, y) => at(y, h - x) : back === 3 ? (x, y) => at(w - y, x) : at, m = M, s = back > 1 ? 1 : z, W = Math.round((w + m.l + m.r) * k), Hh = Math.round((h + m.t + m.b) * k * s); return { im: draw(im, s === 1 ? p : (x, y) => p(x, y / s), -m.l, -m.t * s, W, Hh, k), f: { x0: m.l * k, x1: (m.l + w) * k, y0: m.t * k * s, y1: (m.t + h) * k * s, w, h, framed: true } }; };
     return { w, h, turned, make, ok };
   }
   window.Photo = { flatten, frame, light, lum, dark, comb, meet, dist };

@@ -1,3 +1,7 @@
+@font-face{font-family:"Ziffern A";font-weight:400;src:url(vendor/fonts/ziffern-a.woff2) format("woff2")}
+@font-face{font-family:"Ziffern A";font-weight:700;src:url(vendor/fonts/ziffern-ab.woff2) format("woff2")}
+@font-face{font-family:"Ziffern C";font-weight:400;src:url(vendor/fonts/ziffern-c.woff2) format("woff2")}
+@font-face{font-family:"Ziffern C";font-weight:700;src:url(vendor/fonts/ziffern-cb.woff2) format("woff2")}
 @font-face{font-family:"Barlow";font-weight:400 500;font-display:swap;src:url(vendor/fonts/barlow-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:"Barlow";font-weight:600 800;font-display:swap;src:url(vendor/fonts/barlow-latin-600-normal.woff2) format("woff2")}
 @font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(vendor/fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}

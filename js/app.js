@@ -137,6 +137,7 @@
         }
         src = { pdf: !!(extra.text && extra.text.length), data: x.getImageData(0, 0, cv.width, cv.height), url: cv.toDataURL('image/jpeg', .85), name: f.name.replace(/\.[^.]+$/, '') };
         if (sport === 'rally') {
+          await RallyRead.ready();
           // erst wie einen sauberen Ausdruck lesen, sonst wie ein abfotografiertes Blatt: glattziehen, Schatten raus, Tabelle zuerst
           const bad = r => r.obs.filter(o => o.check).length + r.miss.length, num = r => r ? r.obs.filter(o => o.nums.length).length : 0; let r = RallyRead.run(src.data, extra), p = null; const fine = r && r.obs.length && bad(r) < r.obs.length * .4;
           if (!fine && !(extra.text && extra.text.length)) { p = await fromPhoto(); if (p && num(p) > 4 && num(p) - bad(p) * .5 > (r ? num(r) - bad(r) * .5 : 0)) { signs(p); return; } }
@@ -161,9 +162,9 @@
   }
   async function fromPhoto(q, size) {        // abfotografierter Rally-Plan
     $('busyText').textContent = 'Foto wird gelesen, das kann 10 bis 20 Sekunden dauern …'; await new Promise(r => setTimeout(r, 60));
-    try { const z = RallyRead.photo(src.data, q, size); if (!z) return null; if (!q) { quad = z.q; $('fw').value = z.f.w; $('fh').value = z.f.h; $('frameGo').textContent = 'Schilder erkennen'; } 
+    try { await RallyRead.ready(); const z = RallyRead.photo(src.data, q, size); if (!z) return null; if (!q) { quad = z.q; $('fw').value = z.f.w; $('fh').value = z.f.h; $('frameGo').textContent = 'Schilder erkennen'; } 
       // Flach und sauber (Scan, Bildschirmfoto): wie einen Ausdruck lesen. Zerknittert oder schattig: wie ein Foto. Der bessere Durchgang zählt
-      const rows = Object.values(z.t).some(a => a.rows), go = photo => RallyRead.run(z.im, { f: z.f, table: { ...z.t }, photo }), val = r => r ? r.obs.filter(o => o.nums.length).length - r.obs.filter(o => o.check).length * .5 - r.miss.length * .5 : -1; let r = go(!rows); if (Object.keys(z.t).length > 4 && val(r) < Object.keys(z.t).length * .6) { const s = go(rows); if (val(s) > val(r)) r = s; } return r; } catch (e) { console.error(e); return null; }
+      const rows = Object.values(z.t).some(a => a.rows), go = photo => RallyRead.run(z.im, { f: z.f, table: { ...z.t }, world: z.world, photo }), val = r => r ? r.obs.filter(o => o.nums.length).length - r.obs.filter(o => o.check).length * .5 - r.miss.length * .5 : -1; let r = go(!rows); if (Object.keys(z.t).length > 4 && val(r) < Object.keys(z.t).length * .6) { const s = go(rows); if (val(s) > val(r)) r = s; } return r; } catch (e) { console.error(e); return null; }
   }
   function signs(r, note) {        // gelesener Rally-Plan
     const cv = document.createElement('canvas'); cv.width = r.F.width; cv.height = r.F.height; cv.getContext('2d').putImageData(new ImageData(r.F.data, cv.width, cv.height), 0, 0);
