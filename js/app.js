@@ -1,18 +1,20 @@
 /* Oberfläche: Plan laden, prüfen, an den Platz anpassen. Alles bleibt im Browser. */
 (function () {
   'use strict';
+  const VER = document.currentScript ? new URL(document.currentScript.src).search : '';      // gleiche Fassung auch für nachgeladene Teile
   const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg', { TYPES } = Models;
   const de = (v, n = 1) => v.toFixed(n).replace('.', ','), num = v => parseFloat(String(v).replace(',', '.')), deg = Math.PI / 180;
   let C = null;            // aktueller Plan: {id,name,w,h,img,obs,place}
   let src = null, quad = null, sel = -1, view = 'start', undo = [], end3d = null, vb = null;
 
   /* ---------- Hilfen ---------- */
-  $('toast').onclick = () => { $('toast').hidden = true; };
-  let tt; function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, 6000); }
+  let tt, since = 0; $('toast').onclick = () => { $('toast').hidden = true; };
+  function toast(t) { $('toast').textContent = t; $('toast').hidden = false; since = Date.now(); clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, Math.min(20000, Math.max(6000, t.length * 65))); }
+  addEventListener('pointerdown', () => { if (Date.now() - since > 1500) $('toast').hidden = true; }, true);
   const el = (n, a, ...k) => { const e = document.createElementNS(NS, n); for (const i in a) e.setAttribute(i, a[i]); e.append(...k); return e; };
   const btn = (t, f, c) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; if (c) b.className = c; return b; };
   const row = (...k) => { const d = document.createElement('div'); d.className = 'row'; d.append(...k); return d; };
-  const busy = async f => { $('busyText').textContent = 'Plan wird gelesen …'; $('busy').hidden = false; await new Promise(r => setTimeout(r, 60)); try { return await f(); } finally { $('busy').hidden = true; } };
+  let calm = 0; const busy = async f => { $('busyText').textContent = 'Plan wird gelesen …'; $('busy').hidden = false; trail(); await new Promise(r => setTimeout(r, 60)); try { return await f(); } finally { $('busy').hidden = true; calm = Date.now(); trail(); } };
   const at = (svg, e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
 
   /* ---------- Speichern ---------- */
@@ -31,15 +33,16 @@
   const all = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
   function save() {
     if (!C) return; const l = all().filter(c => c.id !== C.id); l.unshift(C);
-    try { localStorage.setItem(KEY, JSON.stringify(l)); }
-    catch { try { localStorage.setItem(KEY, JSON.stringify([C, ...l.slice(1).map(c => ({ ...c, img: null }))])); toast('Der Speicher ist voll. Bei älteren Plänen wurde das Hintergrundbild entfernt, die Geräte bleiben.'); } catch { toast('Der Plan konnte nicht gespeichert werden.'); } }
+    const put = () => { try { localStorage.setItem(KEY, JSON.stringify(l)); return true; } catch { return false; } }; if (put()) return;
+    for (let i = l.length - 1; i > 0; i--) if (l[i].img || l[i].tab) { l[i] = { ...l[i], img: null, tab: undefined }; if (put()) { toast('Der Speicher ist voll. Beim ältesten Plan wurde das Hintergrundbild entfernt, die Geräte bleiben.'); return; } }
+    toast('Der Plan konnte nicht gespeichert werden. Lösche alte Pläne auf der Startseite.');
   }
-  const mark = () => { undo.push(JSON.stringify({ obs: C.obs, place: C.place })); if (undo.length > 40) undo.shift(); $('undo').hidden = false; };
+  const mark = () => { C.touched = true; undo.push(JSON.stringify({ obs: C.obs, place: C.place })); if (undo.length > 40) undo.shift(); $('undo').hidden = false; };
   $('undo').onclick = () => { const u = undo.pop(); if (u) Object.assign(C, JSON.parse(u)); sel = -1; $('undo').hidden = !undo.length; save(); render(); };
 
   function list() {
     const l = all().filter(c => (c.sport || 'agility') === sport); $('saved').hidden = !l.length;
-    $('list').replaceChildren(...l.map(c => { const li = document.createElement('li'); let sure = false; const d = btn('Löschen', () => { if (!sure) { sure = true; d.textContent = 'Wirklich?'; return; } localStorage.setItem(KEY, JSON.stringify(all().filter(x => x.id !== c.id))); list(); }, 'del'); li.append(btn(c.name, () => open(c)), d); return li; }));
+    $('list').replaceChildren(...l.map(c => { const li = document.createElement('li'); let sure = false; const d = btn('Löschen', () => { if (!sure) { sure = true; d.textContent = 'Wirklich?'; setTimeout(() => { sure = false; d.textContent = 'Löschen'; }, 4000); return; } localStorage.setItem(KEY, JSON.stringify(all().filter(x => x.id !== c.id))); list(); }, 'del'); li.append(btn(c.name, () => open(c)), d); return li; }));
   }
   function open(c) {
     C = c; undo = []; sel = -1; drop = null; vb = null; $('undo').hidden = true; $('title').value = c.name;
@@ -54,17 +57,27 @@
   $('title').onchange = e => { C.name = e.target.value.trim() || 'Plan'; e.target.value = C.name; save(); };
 
   /* ---------- Ansichten ---------- */
+  // Zurück-Taste (Android) und Wischgeste gehen in der App einen Schritt zurück statt sie zu schließen: Start 0, Plan 1, alles andere 2
+  let depth = 0, skip = 0; const level = v => v === 'start' ? +!($('busy').hidden && $('pick').hidden) : v === 'plan' ? 1 : 2;      // Auch beim Lesen und in der Seitenwahl bleibt die App offen
+  function trail() { const n = level(view); if (depth > n) { skip++; history.go(n - depth); depth = n; } while (depth < n) history.pushState({ d: ++depth }, ''); }
+  addEventListener('popstate', e => {
+    if (skip) { skip--; return; } depth = e.state && e.state.d || 0;
+    if (!$('busy').hidden || Date.now() - calm < 600) { trail(); return; }      // auch wenn der Druck erst nach dem Lesen ankommt
+    if (!$('pick').hidden) { $('pickX').onclick(); trail(); return; } if (document.body.classList.contains('ar')) { AR.end(); trail(); return; }
+    if (view === 'plan' && (drop || sel >= 0)) { drop = null; sel = -1; drawPlan(); trail(); return; }
+    if (depth < level(view)) { if (depth) go('plan'); else $('home').onclick(); }
+  });
   function go(v) {
-    view = v; for (const m of document.querySelectorAll('main')) m.hidden = m.id !== 'v-' + v;
+    if (v !== 'plan') drop = null; view = v; for (const m of document.querySelectorAll('main')) m.hidden = m.id !== 'v-' + v;
     const inPlan = ['plan', 'field', '3d', 'ar'].includes(v); $('tabs').hidden = !inPlan; $('title').hidden = !inPlan; document.querySelector('header').hidden = v === 'check'; if (!inPlan) $('undo').hidden = true; else if (undo.length) $('undo').hidden = false;
     for (const b of $('tabs').children) b.toggleAttribute('aria-current', b.dataset.v === v);
-    if (end3d) { end3d(); end3d = null; } if (v === 'start') list(); render();
+    if (end3d) { end3d(); end3d = null; } if (v === 'start') list(); trail(); $('planPanel').scrollTop = 0; render();
   }
   $('tabs').onclick = e => { if (e.target.dataset.v) go(e.target.dataset.v); };
   $('home').onclick = () => { C = null; go('start'); };
   function render() {
     if (view === 'plan') drawPlan(); if (view === 'field') drawField(); if (view === 'check') drawStep(); if (view === 'frame') drawFrame();
-    if (view === '3d') end3d = AR.preview(freshCanvas(), placed().concat(lines()), C.place.W, C.place.H);
+    if (view === '3d') { if (end3d) { end3d(); end3d = null; } try { end3d = AR.preview(freshCanvas(), placed().concat(lines()), C.place.W, C.place.H); } catch (e) { console.error(e); toast('Die 3D-Ansicht geht auf diesem Gerät gerade nicht. Schließe andere Apps und versuche es noch einmal.'); } }
     if (view === 'ar') { AR.warm(); $('wegeL').hidden = !(C.ways && C.ways.length); $('wege').checked = !!arset().wege; apple(); }
   }
   // Apple-AR: Ecke und Höhe werden vorher eingestellt und für den nächsten Plan gemerkt.
@@ -122,13 +135,21 @@
   };
   $('origDel').onclick = async () => { await Rally.forget().catch(() => {}); origState(); };
   Rally.restore().catch(() => {}).then(() => { origState(); if (view === 'plan') drawPlan(); });
+  // PDF mit mehreren Seiten: kleine Bilder zum Antippen. Ergebnis: Seitenzahl, 0 heißt abgebrochen
+  async function page(doc) {
+    const L = $('pickList'), P = $('pick'); let done; const got = new Promise(ok => { done = ok; }), end = n => { P.hidden = true; $('pickQ').hidden = false; P.setAttribute('aria-label', 'Schild wählen'); L.replaceChildren(); $('busy').hidden = false; done(n); };
+    L.replaceChildren(...Array.from({ length: doc.numPages }, (_, i) => { const b = btn('', () => end(i + 1)); b.append(document.createElement('canvas'), `Seite ${i + 1}`); return b; }));
+    P.setAttribute('aria-label', 'Seite wählen'); $('pickQ').hidden = true; $('pickX').onclick = () => end(0); P.hidden = false; $('busy').hidden = true; toast('Das PDF hat mehrere Seiten. Tippe auf die mit deinem Plan.');
+    (async () => { for (let i = 1; i <= doc.numPages && !P.hidden; i++) { const c = L.children[i - 1] && L.children[i - 1].firstChild; if (!c) return; const p = await doc.getPage(i), a = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 360 / Math.max(a.width, a.height) }); c.width = v.width; c.height = v.height; await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise; } })().catch(e => console.error(e));
+    return got;
+  }
   async function load(f) {
     try {
       await busy(async () => {
         const cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true }), extra = {};
         if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
           await reader();
-          const p = await (await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise).getPage(1), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: (sport === 'rally' ? 2600 : 1800) / Math.max(v0.width, v0.height) });
+          const doc = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise, no = doc.numPages > 1 ? await page(doc) : 1; if (!no) return; const p = await doc.getPage(no), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: (sport === 'rally' ? 2600 : 1800) / Math.max(v0.width, v0.height) });
           cv.width = v.width; cv.height = v.height; await p.render({ canvasContext: x, viewport: v }).promise;
           if (sport === 'rally') { extra.text = await RallyRead.words(p, v.scale); extra.pics = await RallyRead.pics(p, v.scale); }
         } else {
@@ -160,7 +181,7 @@
     k.fillStyle = '#000'; k.fillRect(0, 0, B, B); k.fillStyle = '#fff'; k.font = `${12.2 * z * 4}px Arial,Helvetica,sans-serif`; k.textAlign = 'center'; k.fillText(n, S * 2, S * 2 + 4.4 * z * 4);
     const a = k.getImageData(0, 0, B, B).data, o = []; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let v = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) v += a[((y * 4 + j) * B + x * 4 + i) * 4]; o.push(v); } return o;
   }
-  const fotoLeser = () => window.RallyFoto ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/rallyfoto.js'; s.onload = ok; s.onerror = no; document.head.append(s); });      // wird erst geladen, wenn der normale Weg nicht reicht
+  const fotoLeser = () => window.RallyFoto ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/rallyfoto.js' + VER; s.onload = ok; s.onerror = no; document.head.append(s); });      // wird erst geladen, wenn der normale Weg nicht reicht
   async function fromPhoto(q, size) {        // abfotografierter Rally-Plan
     $('busyText').textContent = 'Foto wird gelesen, das kann bis zu einer Minute dauern …'; await new Promise(r => setTimeout(r, 60));
     try { await fotoLeser(); await RallyFoto.ready(); const z = RallyFoto.photo(src.data, q, size); if (!z) return null; if (!q) { quad = z.q; $('fw').value = z.f.w; $('fh').value = z.f.h; $('frameGo').textContent = 'Schilder erkennen'; } 
@@ -212,9 +233,11 @@
       return;
     }
     const w = num($('fw').value), h = num($('fh').value); if (!(w >= 5 && w <= 100 && h >= 5 && h <= 100)) { toast('Gib Breite und Tiefe des Feldes in Metern ein.'); return; }
-    try { await busy(async () => {
-        if (sport === 'rally' && !src.pdf) { const p = await fromPhoto(quad, [w, h]); if (p && p.obs.filter(o => o.nums.length).length > 4) { signs(p); return; } } recognize(w, h); }); } catch (e) { console.error(e); toast('Das hat nicht geklappt. Prüfe die vier Ecken.'); }
+    const old = C && C.id === src.id ? C : null; try { await busy(async () => {
+        if (sport === 'rally' && !src.pdf) { const p = await fromPhoto(quad, [w, h]); if (p && p.obs.filter(o => o.nums.length).length > 4) { signs(p); return; } } recognize(w, h); }); if (old && C !== old) { if (C.name !== old.name) { C.name = old.name; $('title').value = C.name; } if (!old.touched) localStorage.setItem(KEY, JSON.stringify(all().filter(c => c.id !== old.id))); save(); } } catch (e) { console.error(e); toast('Das hat nicht geklappt. Prüfe die vier Ecken.'); }
   };
+
+  $('frameX').onclick = () => go(C ? 'plan' : 'start');
 
   /* ---------- Gerätesymbole ---------- */
   function symbol(o, on, k = 1, lim = 1e3) {   // k: Vergrößerung der Schrift, lim: rechter Rand für das Schild
@@ -292,7 +315,7 @@
     }
     const turn = d => edit(() => { o.rot += d * deg; }), kids = [], S = o.type === 'schild' && Rally.get(o);
     if (S) {
-      const n = document.createElement('input'); n.value = o.nums.join(', '); n.inputMode = 'numeric'; n.placeholder = 'Station'; n.setAttribute('aria-label', 'Nummer der Station'); n.onchange = edit(() => { o.nums = (n.value.match(/\d+/g) || []).map(Number); });
+      const n = document.createElement('input'); n.value = o.nums.join(', '); n.inputMode = 'decimal'; n.placeholder = 'Station'; n.setAttribute('aria-label', 'Nummer der Station'); n.onchange = edit(() => { o.nums = (n.value.match(/\d+/g) || []).map(Number); });
       const sw = btn('Anderes Schild', () => choose(s => { mark(); delete o.add; delete o.bare; Object.assign(o, s); if (s.type === 'schild' && Rally.get(s).add) o.add = 'a'; if (s.type !== 'schild') { delete o.code; o.nums = []; } save(); drawPlan(); })); kids.push(row(Rally.face({ ...o, add: undefined }, 300), ...(S.set ? [n] : []), sw));
       if (S.add) { const a = document.createElement('select'); a.setAttribute('aria-label', 'Zusatzschild'); a.append(...(o.add ? [] : [new Option('Zusatzschild wählen …', '', true, true)]), ...Object.entries(Rally.ADD).map(([k, t]) => new Option(`Z${k}: ${t}`, k, false, k === o.add))); a.onchange = edit(() => { o.add = a.value; }); kids.push(row(...(o.add ? [Rally.face({ code: 'Z-' + o.add }, 300)] : []), a)); }
     } else kids.push(hint(TYPES[o.type].name));
@@ -466,14 +489,14 @@
       s.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { act = { kind: 'pinch', vb: [...vb], p: [...pts.values()].map(q => [...q]) }; return; }
       const p = at(s, e), g = e.target.closest('g[data-i]'), h = e.target._h;
       if (h !== undefined) { mark(); act = { kind: 'bend', j: h }; return; }
-      if (g && !drop) { sel = +g.dataset.i; const o = C.obs[sel]; act = { kind: 'move', o, d: [o.x - p[0], o.y - p[1]], start: [e.clientX, e.clientY] }; drawPlan(); return; }
+      if (g && !drop) { sel = +g.dataset.i; $('planPanel').scrollTop = 0; const o = C.obs[sel]; act = { kind: 'move', o, d: [o.x - p[0], o.y - p[1]], start: [e.clientX, e.clientY] }; drawPlan(); return; }
       act = { kind: 'pan', vb: [...vb], start: [e.clientX, e.clientY] };
     };
     s.onpointermove = e => {
       if (!pts.has(e.pointerId) || !act) return; pts.set(e.pointerId, [e.clientX, e.clientY]); const m = s.getScreenCTM(), z = m.a, p = at(s, e);
       if (act.kind === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()], [c, d] = act.p, f = Math.min(3, Math.max(.1, Math.hypot(c[0] - d[0], c[1] - d[1]) / Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])))); const w = Math.min(C.w * 1.6, Math.max(6, act.vb[2] * f)), r = w / act.vb[2]; const z0 = z * vb[2] / act.vb[2], dx = ((a[0] + b[0]) - (c[0] + d[0])) / 2 / z0, dy = ((a[1] + b[1]) - (c[1] + d[1])) / 2 / z0; vb = [act.vb[0] + act.vb[2] * (1 - r) / 2 - dx * r, act.vb[1] + act.vb[3] * (1 - r) / 2 - dy * r, w, act.vb[3] * r]; drawPlan(); }
       if (act.kind === 'pan') { vb = [act.vb[0] - (e.clientX - act.start[0]) / z, act.vb[1] - (e.clientY - act.start[1]) / z, act.vb[2], act.vb[3]]; s.setAttribute('viewBox', vb.join(' ')); if (Math.hypot(e.clientX - act.start[0], e.clientY - act.start[1]) > 6) act.moved = true; }
-      if (act.kind === 'move') { if (!act.moved) { if (Math.hypot(e.clientX - act.start[0], e.clientY - act.start[1]) < 6) return; mark(); act.moved = true; } act.o.x = p[0] + act.d[0]; act.o.y = p[1] + act.d[1]; drawPlan(); lens(act.o); }
+      if (act.kind === 'move') { if (!act.moved) { if (Math.hypot(e.clientX - act.start[0], e.clientY - act.start[1]) < 6) return; mark(); act.moved = true; } act.o.x = Math.min(C.w, Math.max(0, p[0] + act.d[0])); act.o.y = Math.min(C.h, Math.max(0, p[1] + act.d[1])); drawPlan(); lens(act.o); }
       if (act.kind === 'bend') { bend(C.obs[sel], act.j, p); drawPlan(); }
     };
     s.onpointerup = s.onpointercancel = e => { pts.delete(e.pointerId); lens(null); if (drop && act && act.kind === 'pan' && !act.moved && e.type === 'pointerup') { act = null; place(at(s, e)); return; } if (act && act.kind === 'pan' && !act.moved && sel >= 0) { sel = -1; drawPlan(); } if (act && act.kind !== 'pan') save(); act = null; };
@@ -501,7 +524,7 @@
     }
     const t = document.createElement('select'); t.setAttribute('aria-label', 'Gerät'); t.append(...Object.entries(TYPES).filter(([, v]) => !v.rally).map(([k, v]) => new Option(v.name, k, false, k === o.type)));
     t.onchange = edit(() => { o.type = t.value; delete o.line; delete o.unknown; });
-    const n = document.createElement('input'); n.value = o.nums.join(', '); n.inputMode = 'text'; n.setAttribute('aria-label', 'Nummern'); n.placeholder = 'Nummer'; n.onchange = edit(() => { o.nums = (n.value.match(/\d+/g) || []).map(Number); });
+    const n = document.createElement('input'); n.value = o.nums.join(', '); n.inputMode = 'decimal'; n.setAttribute('aria-label', 'Nummern'); n.placeholder = 'Nummer'; n.onchange = edit(() => { o.nums = (n.value.match(/\d+/g) || []).map(Number); });
     const kids = [row(t, n)], turn = d => edit(() => { o.rot += d * deg; });
     kids.push(row(btn('↺ 5°', turn(-5)), btn('5° ↻', turn(5)), btn('Umdrehen', edit(() => { if (o.line) o.line = o.line.slice().reverse().map(p => [-p[0], -p[1]]); o.rot += Math.PI; }))));
     if (o.type === 'tunnel') { const h = document.createElement('p'); h.className = 'hint'; h.textContent = `Länge ${de(len(o))} m. Zieh die drei weißen Punkte, um den Tunnel zu formen.`; kids.push(h); }
@@ -586,5 +609,6 @@
   };
   window.App = { toast, state: () => C, placed };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  try { history.replaceState({ d: 0 }, ''); } catch { }
   go('start'); pick(sport);
 })();

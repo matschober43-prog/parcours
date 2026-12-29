@@ -200,8 +200,9 @@
   /* ---------- Android: WebXR ---------- */
   async function startWebXR(plan) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local');
-    const session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay'], optionalFeatures: ['anchors'], domOverlay: { root: $('arUi') } });
-    show(true); const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .05, 120);
+    const session = await navigator.xr.requestSession('immersive-ar', { // Android meldet Fehler nur auf Englisch
+      requiredFeatures: ['hit-test', 'dom-overlay'], optionalFeatures: ['anchors'], domOverlay: { root: $('arUi') } }).catch(e => { console.error(e); renderer.dispose(); throw new Error(e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'Erlaube Kamera und AR für diese Seite: auf das Schloss neben der Adresse tippen, dann Berechtigungen.' : 'AR konnte nicht starten. Aktualisiere im Play Store „Google Play-Dienste für AR“ und Chrome, dann versuche es noch einmal.'); });
+    try { show(true); const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .05, 120);
     S = { view: () => renderer.xr.getCamera().cameras[0] || camera }; begin(scene, plan, 'webxr'); await renderer.xr.setSession(session);
     const viewer = await session.requestReferenceSpace('viewer'), src = await session.requestHitTestSource({ space: viewer });
     $('arUi').addEventListener('beforexrselect', e => e.preventDefault());
@@ -217,7 +218,7 @@
         S.ring.visible = up.y > .9 && !$('arPlace').hidden; if (up.y > .9) { S.ring.position.copy(pose.transform.position); floor = S.ring.position.y; }
       } else S.ring.visible = false;
       tick(); renderer.render(scene, camera);
-    });
+    }); } catch (e) { S = null; show(false); await session.end().catch(() => {}); renderer.dispose(); throw e; }
   }
 
   /* ---------- iPhone: 8th Wall ---------- */
@@ -290,7 +291,7 @@
     canvas.onpointerup = canvas.onpointercancel = e => { pts.delete(e.pointerId); pinch = 0; };
     canvas.onwheel = e => { e.preventDefault(); dist = Math.min(150, Math.max(3, dist * (1 + e.deltaY * .001))); draw(); };
     draw(); const ro = new ResizeObserver(draw); ro.observe(canvas);
-    return () => { live = false; ro.disconnect(); r.dispose(); };
+    return () => { live = false; ro.disconnect(); r.dispose(); r.forceContextLoss(); };
   }
-  window.AR = { state: () => S, start, preview, course: (items, W, H) => ({ ...world(items, false), frame: frame(W, H) }), warm: () => { if (!navigator.xr && navigator.maxTouchPoints) loadEngine().catch(() => {}); } };
+  window.AR = { state: () => S, start, end: () => stop(), preview, course: (items, W, H) => ({ ...world(items, false), frame: frame(W, H) }), warm: () => { if (!navigator.xr && navigator.maxTouchPoints) loadEngine().catch(() => {}); } };
 })();
