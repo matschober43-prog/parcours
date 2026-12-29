@@ -432,10 +432,11 @@ B-036|gegen|Doppelkehrt, 2 × gegenläufig
   }
   // Große Tafel über dem Schild: links die Station, daneben groß die Schildnummer, darunter die Übung
   function label(o) {
-    const T = THREE, s = get(o), c = document.createElement('canvas'), x = c.getContext('2d'), [bg, ink] = look(s), n = o.nums.join('/'), r = real(o.code, o.fci), H = r && s.set ? 640 : 360; c.width = 640; c.height = H;
+    const T = THREE, s = get(o), c = document.createElement('canvas'), x = c.getContext('2d'), [bg, ink] = look(s), N = o.nums.map(String), r = real(o.code, o.fci), H = r && s.set ? 640 : 360; c.width = 640; c.height = H;
     x.fillStyle = bg; x.strokeStyle = '#fff'; x.lineWidth = 10; x.beginPath(); x.moveTo(35, 5); x.arcTo(635, 5, 635, H - 5, 30); x.arcTo(635, H - 5, 5, H - 5, 30); x.arcTo(5, H - 5, 5, 5, 30); x.arcTo(5, 5, 635, 5, 30); x.fill(); x.stroke(); x.textBaseline = 'middle'; x.textAlign = 'center';
-    if (n) { x.fillStyle = '#d3123a'; x.beginPath(); x.arc(112, 122, 88, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; fit(x, n, 112, 40, 145, 170, 130); }
-    x.fillStyle = ink; const L = n ? 212 : 30, W = 610 - L; let f = 230; do { f -= 6; x.font = `700 ${f}px "Barlow Condensed",system-ui,Arial`; } while (x.measureText(s.short).width > W); x.fillText(s.short, L + W / 2, 130);
+    // Wird ein Schild zweimal gelaufen, steht jede Station in ihrem eigenen Kreis
+    const R = [88, 88, 72, 54][N.length] || 42; N.forEach((n, i) => { const X = 24 + R + i * (2 * R + 14); x.fillStyle = '#d3123a'; x.beginPath(); x.arc(X, 122, R, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; fit(x, n, X, 122 - R * .93, R * 1.65, R * 1.93, R * 1.48); });
+    x.fillStyle = ink; const L = N.length ? 22 + N.length * (2 * R + 14) : 30, W = 610 - L; let f = 230; do { f -= 6; x.font = `700 ${f}px "Barlow Condensed",system-ui,Arial`; } while (x.measureText(s.short).width > W); x.fillText(s.short, L + W / 2, 130);
     if (H > 360) x.drawImage(photo(r, 550), 45, 236); else if (s.set) fit(x, s.name, 320, 226, 590, 120, 62);
     const m = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); m.scale.set(1.24, 1.24 * H / 640, 1); m.center.set(.5, H > 360 ? .28 : .5); m.renderOrder = 10; return m;
   }
